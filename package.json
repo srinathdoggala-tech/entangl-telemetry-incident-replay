@@ -1,0 +1,14 @@
+{
+  "name": "entangl-telemetry-incident-replay",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Data center telemetry incident replay tool with evidence-backed AI summaries, timeout telemetry, and missing-signal fallbacks.",
+  "scripts": {
+    "postinstall": "npm --prefix frontend install --no-audit --no-fund",
+    "dev": "npm --prefix frontend run dev",
+    "build": "npm --prefix frontend run build",
+    "preview": "npm --prefix frontend run preview",
+    "test": "npm --prefix frontend test",
+    "typecheck": "npm --prefix frontend run typecheck"
+  }
+}
