@@ -37,6 +37,8 @@ export function TelemetryCharts({
   const maxIdx = Math.max(1, timestamps.length - 1);
   const xFor = makeLinearScale(0, maxIdx, PAD.left, W - PAD.right);
   const isHallB = Boolean(scenario.series["rack_b12.inlet_temp_c"]);
+  const isHallA = Boolean(scenario.series["rack_a04.inlet_temp_c"]);
+  const PALETTE = ["#D1242F", "#0052FF", "#0A7B5C", "#B85D00", "#6338E5"];
 
   const thermalSeries: SeriesSpec[] = isHallB
     ? [
@@ -45,11 +47,20 @@ export function TelemetryCharts({
         { key: "crac04.supply_air_temp_c", label: "CRAC-04 supply", color: "#0052FF" },
         { key: "crac04.return_air_temp_c", label: "CRAC-04 return", color: "#6338E5" },
       ]
-    : [
-        { key: "rack_a04.inlet_temp_c", label: "Rack A04 inlet", color: "#0A7B5C" },
-        { key: "rack_a05.inlet_temp_c", label: "Rack A05 inlet", color: "#5E6672" },
-        { key: "crac01.supply_air_temp_c", label: "CRAC-01 supply", color: "#0052FF" },
-      ];
+    : isHallA
+      ? [
+          { key: "rack_a04.inlet_temp_c", label: "Rack A04 inlet", color: "#0A7B5C" },
+          { key: "rack_a05.inlet_temp_c", label: "Rack A05 inlet", color: "#5E6672" },
+          { key: "crac01.supply_air_temp_c", label: "CRAC-01 supply", color: "#0052FF" },
+        ]
+      : scenario.signals
+          .filter((s) => s.category === "thermal")
+          .slice(0, 4)
+          .map((s, i) => ({
+            key: s.key,
+            label: s.label,
+            color: PALETTE[i % PALETTE.length],
+          }));
 
   const actuationSeries: SeriesSpec[] = isHallB
     ? [
@@ -58,11 +69,21 @@ export function TelemetryCharts({
         { key: "crac04.chw_valve_cmd_pct", label: "Valve cmd %", color: "#94A3B8", dashed: true, axis: "left" },
         { key: "chw_loop_b.flow_lpm", label: "CHW flow (L/m)", color: "#0052FF", axis: "right" },
       ]
-    : [
-        { key: "crac02.fan_speed_pct", label: "CRAC-02 fan %", color: "#0D1117", axis: "left" },
-        { key: "ups_a1.load_pct", label: "UPS-A1 load %", color: "#0A7B5C", axis: "left" },
-        { key: "chw_loop_a.flow_lpm", label: "CHW flow (L/m)", color: "#0052FF", axis: "right" },
-      ];
+    : isHallA
+      ? [
+          { key: "crac02.fan_speed_pct", label: "CRAC-02 fan %", color: "#0D1117", axis: "left" },
+          { key: "ups_a1.load_pct", label: "UPS-A1 load %", color: "#0A7B5C", axis: "left" },
+          { key: "chw_loop_a.flow_lpm", label: "CHW flow (L/m)", color: "#0052FF", axis: "right" },
+        ]
+      : scenario.signals
+          .filter((s) => s.category !== "thermal")
+          .slice(0, 4)
+          .map((s, i) => ({
+            key: s.key,
+            label: s.label,
+            color: PALETTE[(i + 1) % PALETTE.length],
+            axis: s.category === "hydronic" ? ("right" as const) : ("left" as const),
+          }));
 
   const handlePointer = (clientX: number, rect: DOMRect) => {
     const relX = ((clientX - rect.left) / rect.width) * W;

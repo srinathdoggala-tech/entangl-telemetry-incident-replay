@@ -16,7 +16,11 @@ export type FallbackKind =
   | "provider_error"
   | "no_api_key"
   | "citation_verification_failed";
-export type AiMode = "deterministic" | "live_llm" | "simulate_timeout";
+export type AiMode =
+  | "deterministic"
+  | "live_llm"
+  | "simulate_timeout"
+  | "simulate_hallucination";
 export type ConfidenceLevel = "high" | "medium" | "low";
 
 export interface EquipmentNode {

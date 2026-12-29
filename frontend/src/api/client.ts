@@ -64,18 +64,41 @@ export const api = {
     return fetchJson<Record<string, unknown>>("/api/scenarios/template");
   },
 
+  buildCustomScenario(
+    scenarioJson: Record<string, unknown>,
+    excludeSignals: string[] = [],
+  ): Promise<ScenarioDetail> {
+    return fetchJson<ScenarioDetail>("/api/scenarios/build-custom", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        scenario: scenarioJson,
+        exclude_signals: excludeSignals,
+      }),
+    });
+  },
+
   analyzeCustomScenario(
     scenarioJson: Record<string, unknown>,
-    opts?: { ai_mode?: AnalyzeRequest["ai_mode"]; timeout_ms?: number },
+    opts?: {
+      cursor_ts?: string;
+      exclude_signals?: string[];
+      ai_mode?: AnalyzeRequest["ai_mode"];
+      timeout_ms?: number;
+    },
+    signal?: AbortSignal,
   ): Promise<AnalysisResponse> {
     return fetchJson<AnalysisResponse>("/api/scenarios/analyze-custom", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         scenario: scenarioJson,
+        cursor_ts: opts?.cursor_ts ?? null,
+        exclude_signals: opts?.exclude_signals ?? [],
         ai_mode: opts?.ai_mode ?? "deterministic",
         timeout_ms: opts?.timeout_ms ?? 800,
       }),
+      signal,
     });
   },
 };

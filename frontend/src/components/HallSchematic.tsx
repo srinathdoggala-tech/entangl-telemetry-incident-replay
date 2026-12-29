@@ -70,6 +70,33 @@ export function HallSchematic({
 }: HallSchematicProps) {
   const byId = new Map(equipment.map((e) => [e.id, e]));
   const isHallB = byId.has("CRAC-04");
+  const isHallA = byId.has("CRAC-01") && !isHallB;
+
+  const buildDynamicBoxes = (): NodeBox[] => {
+    const loops = equipment.filter((e) => e.role === "chw_loop");
+    const coolers = equipment.filter((e) => e.role === "cooling_unit");
+    const racks = equipment.filter((e) => e.role === "rack");
+    const powers = equipment.filter((e) => e.role === "power");
+    const mainW = powers.length > 0 ? 468 : 636;
+    const out: NodeBox[] = [];
+
+    const rowLayout = (items: EquipmentSnapshot[], y: number, h: number) => {
+      if (!items.length) return;
+      const gap = 12;
+      const w = (mainW - gap * (items.length - 1)) / items.length;
+      items.forEach((item, i) => out.push({ id: item.id, x: 24 + i * (w + gap), y, w, h }));
+    };
+
+    rowLayout(loops, 20, 46);
+    rowLayout(coolers, 100, 78);
+    rowLayout(racks, 214, 74);
+    if (powers.length > 0) {
+      const gap = 12;
+      const ph = (188 - gap * (powers.length - 1)) / powers.length;
+      powers.forEach((p, i) => out.push({ id: p.id, x: 528, y: 100 + i * (ph + gap), w: 132, h: ph }));
+    }
+    return out;
+  };
 
   const boxes: NodeBox[] = isHallB
     ? [
@@ -82,14 +109,18 @@ export function HallSchematic({
         { id: "RACK-B14", x: 344, y: 214, w: 148, h: 74 },
         { id: "UPS-B1", x: 528, y: 100, w: 132, h: 188 },
       ]
-    : [
-        { id: "CHW-LOOP-A", x: 24, y: 20, w: 468, h: 46 },
-        { id: "CRAC-01", x: 48, y: 100, w: 196, h: 78 },
-        { id: "CRAC-02", x: 272, y: 100, w: 196, h: 78 },
-        { id: "RACK-A04", x: 48, y: 214, w: 196, h: 74 },
-        { id: "RACK-A05", x: 272, y: 214, w: 196, h: 74 },
-        { id: "UPS-A1", x: 528, y: 100, w: 132, h: 188 },
-      ];
+    : isHallA
+      ? [
+          { id: "CHW-LOOP-A", x: 24, y: 20, w: 468, h: 46 },
+          { id: "CRAC-01", x: 48, y: 100, w: 196, h: 78 },
+          { id: "CRAC-02", x: 272, y: 100, w: 196, h: 78 },
+          { id: "RACK-A04", x: 48, y: 214, w: 196, h: 74 },
+          { id: "RACK-A05", x: 272, y: 214, w: 196, h: 74 },
+          { id: "UPS-A1", x: 528, y: 100, w: 132, h: 188 },
+        ]
+      : buildDynamicBoxes();
+
+  const boxById = new Map(boxes.map((b) => [b.id, b]));
 
   const crac04 = byId.get("CRAC-04");
   const crac05 = byId.get("CRAC-05");
@@ -208,13 +239,36 @@ export function HallSchematic({
                 {/* Reference link to power control */}
                 <path d="M492 251 H528" stroke="#C5CCD6" strokeWidth="1.2" strokeDasharray="3 3" />
               </g>
-            ) : (
+            ) : isHallA ? (
               <g fill="none" strokeWidth="1.75">
                 <path d="M146 66 V100" stroke="#0A7B5C" className="pipe-active" />
                 <path d="M370 66 V100" stroke="#0A7B5C" className="pipe-active" />
                 <path d="M146 178 V214" stroke="#0A7B5C" className="pipe-active" />
                 <path d="M370 178 V214" stroke="#0A7B5C" className="pipe-active" />
                 <path d="M468 251 H528" stroke="#C5CCD6" strokeWidth="1.2" strokeDasharray="3 3" />
+              </g>
+            ) : (
+              <g fill="none" strokeWidth="1.75">
+                {equipment.map((node) => {
+                  if (!node.parent_id) return null;
+                  const from = boxById.get(node.parent_id);
+                  const to = boxById.get(node.id);
+                  if (!from || !to) return null;
+                  const x1 = from.x + from.w / 2;
+                  const y1 = from.y + from.h;
+                  const x2 = to.x + to.w / 2;
+                  const y2 = to.y;
+                  const midY = (y1 + y2) / 2;
+                  const fault = node.status === "fault";
+                  return (
+                    <path
+                      key={`${node.parent_id}-${node.id}`}
+                      d={`M${x1} ${y1} V${midY} H${x2} V${y2}`}
+                      stroke={fault ? "#D1242F" : "#0A7B5C"}
+                      className={fault ? "" : "pipe-active"}
+                    />
+                  );
+                })}
               </g>
             )}
 

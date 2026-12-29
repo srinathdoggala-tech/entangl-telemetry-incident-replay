@@ -27,7 +27,11 @@ function readInitialUrlParams() {
   const t = params.get("t");
   const aiRaw = params.get("ai");
   const ai: AiMode =
-    aiRaw === "simulate_timeout" || aiRaw === "live_llm" ? aiRaw : "deterministic";
+    aiRaw === "simulate_timeout" ||
+    aiRaw === "simulate_hallucination" ||
+    aiRaw === "live_llm"
+      ? aiRaw
+      : "deterministic";
   const drop =
     params
       .get("drop")
@@ -69,6 +73,9 @@ export default function App() {
   const [exportLoading, setExportLoading] = useState<boolean>(false);
   const [exportData, setExportData] = useState<ExportResponse | null>(null);
   const [customJsonOpen, setCustomJsonOpen] = useState<boolean>(false);
+  const [customScenarioJson, setCustomScenarioJson] = useState<Record<string, unknown> | null>(
+    null,
+  );
   const [linkCopied, setLinkCopied] = useState<boolean>(false);
 
   const analyzeAbortRef = useRef<AbortController | null>(null);
@@ -119,20 +126,23 @@ export default function App() {
     }
     setError(null);
 
-    api
-      .getScenario(activeId, excludeSignals)
+    const fetchDetail = customScenarioJson
+      ? api.buildCustomScenario(customScenarioJson, excludeSignals)
+      : api.getScenario(activeId, excludeSignals);
+
+    fetchDetail
       .then((detail) => {
         if (!active) return;
         setScenario(detail);
-        if (isScenarioSwitch) {
+        if (isScenarioSwitch || customScenarioJson) {
           const isInitialLoad = prevScenarioIdRef.current === "";
-          prevScenarioIdRef.current = activeId;
+          prevScenarioIdRef.current = detail.id;
           if (isInitialLoad && initialParamsRef.current.t) {
             setCursorIndex(
               findNearestTimestampIndex(detail.timestamps, initialParamsRef.current.t),
             );
             initialParamsRef.current.t = null;
-          } else {
+          } else if (isScenarioSwitch) {
             setCursorIndex(pickInitialCursorIndex(detail));
           }
         }
@@ -147,7 +157,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [activeId, excludeSignals, setPlaying]);
+  }, [activeId, excludeSignals, setPlaying, customScenarioJson]);
 
   useEffect(() => {
     if (!scenario || scenario.timestamps.length === 0) return;
@@ -160,17 +170,29 @@ export default function App() {
     analyzeAbortRef.current = controller;
     setLoadingAnalysis(true);
 
-    api
-      .analyzeScenario(
-        scenario.id,
-        {
-          cursor_ts: cursorTs,
-          exclude_signals: excludeSignals,
-          ai_mode: aiMode,
-          timeout_ms: 800,
-        },
-        controller.signal,
-      )
+    const fetchAnalysis = customScenarioJson
+      ? api.analyzeCustomScenario(
+          customScenarioJson,
+          {
+            cursor_ts: cursorTs,
+            exclude_signals: excludeSignals,
+            ai_mode: aiMode,
+            timeout_ms: 800,
+          },
+          controller.signal,
+        )
+      : api.analyzeScenario(
+          scenario.id,
+          {
+            cursor_ts: cursorTs,
+            exclude_signals: excludeSignals,
+            ai_mode: aiMode,
+            timeout_ms: 800,
+          },
+          controller.signal,
+        );
+
+    fetchAnalysis
       .then((res) => {
         if (controller.signal.aborted) return;
         setAnalysis(res);
@@ -185,7 +207,7 @@ export default function App() {
     return () => {
       controller.abort();
     };
-  }, [scenario, cursorIndex, excludeSignals, aiMode]);
+  }, [scenario, cursorIndex, excludeSignals, aiMode, customScenarioJson]);
 
   useEffect(() => {
     if (!scenario || scenario.timestamps.length === 0) return;
@@ -205,9 +227,23 @@ export default function App() {
   };
 
   const handleSelectScenario = (id: string) => {
+    setCustomScenarioJson(null);
     setExcludeSignals([]);
     setAiMode("deterministic");
     setActiveId(id);
+  };
+
+  const handleLoadCustomIntoWorkbench = async (jsonPayload: Record<string, unknown>) => {
+    const detail = await api.buildCustomScenario(jsonPayload, []);
+    setPlaying(false);
+    setExcludeSignals([]);
+    setAiMode("deterministic");
+    setSelectedEquipmentId(null);
+    setHighlightedEventId(null);
+    prevScenarioIdRef.current = detail.id;
+    setCustomScenarioJson(jsonPayload);
+    setScenario(detail);
+    setCursorIndex(pickInitialCursorIndex(detail));
   };
 
   const handleChangeCursor = useCallback(
@@ -264,14 +300,39 @@ export default function App() {
   return (
     <div className="min-h-screen bg-paper text-graphite">
       <TopBar
-        scenarios={scenarios}
-        activeId={activeId}
+        scenarios={
+          customScenarioJson && scenario
+            ? [
+                {
+                  id: scenario.id,
+                  title: `Custom: ${scenario.title}`,
+                  subtitle: scenario.subtitle,
+                  facility: scenario.facility,
+                  data_hall: scenario.data_hall,
+                  operational_question: scenario.operational_question,
+                  simulated_data: true,
+                  expected_severity: scenario.expected_severity,
+                  start_ts: scenario.start_ts,
+                  end_ts: scenario.end_ts,
+                  event_count: scenario.ordering_audit.ordered_count,
+                  equipment_count: scenario.equipment.length,
+                  signal_count: scenario.signals.length,
+                  out_of_order_count: scenario.ordering_audit.out_of_order_count,
+                  duplicate_count: scenario.ordering_audit.duplicate_count,
+                  missing_event_count: 0,
+                  fingerprint_sha256: scenario.fingerprint_sha256,
+                },
+                ...scenarios,
+              ]
+            : scenarios
+        }
+        activeId={customScenarioJson && scenario ? scenario.id : activeId}
         onSelectScenario={handleSelectScenario}
         onOpenExport={() => void handleOpenExport()}
         onOpenCustomJson={() => setCustomJsonOpen(true)}
         onCopyLink={() => void handleCopyLink()}
         linkCopied={linkCopied}
-        exportDisabled={!analysis}
+        exportDisabled={!analysis || Boolean(customScenarioJson)}
       />
 
       {error && (
@@ -387,7 +448,12 @@ export default function App() {
         />
       )}
 
-      {customJsonOpen && <CustomJsonModal onClose={() => setCustomJsonOpen(false)} />}
+      {customJsonOpen && (
+        <CustomJsonModal
+          onClose={() => setCustomJsonOpen(false)}
+          onLoadIntoWorkbench={handleLoadCustomIntoWorkbench}
+        />
+      )}
     </div>
   );
 }

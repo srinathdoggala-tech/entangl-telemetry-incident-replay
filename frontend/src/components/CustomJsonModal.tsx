@@ -5,11 +5,13 @@ import { formatUtcTime, formatValue, severityClasses } from "../lib/format";
 
 interface CustomJsonModalProps {
   onClose: () => void;
+  onLoadIntoWorkbench: (scenarioJson: Record<string, unknown>) => Promise<void>;
 }
 
-export function CustomJsonModal({ onClose }: CustomJsonModalProps) {
+export function CustomJsonModal({ onClose, onLoadIntoWorkbench }: CustomJsonModalProps) {
   const [rawText, setRawText] = useState("");
   const [result, setResult] = useState<AnalysisResponse | null>(null);
+  const [parsedPayload, setParsedPayload] = useState<Record<string, unknown> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -20,21 +22,41 @@ export function CustomJsonModal({ onClose }: CustomJsonModalProps) {
       .catch(() => setRawText(""));
   }, []);
 
+  const parseOrError = (): Record<string, unknown> | null => {
+    try {
+      return JSON.parse(rawText) as Record<string, unknown>;
+    } catch (e) {
+      setError(`Invalid JSON syntax: ${e instanceof Error ? e.message : String(e)}`);
+      return null;
+    }
+  };
+
   const handleAnalyze = async () => {
     setError(null);
     setResult(null);
-    let parsed: Record<string, unknown>;
-    try {
-      parsed = JSON.parse(rawText) as Record<string, unknown>;
-    } catch (e) {
-      setError(`Invalid JSON syntax: ${e instanceof Error ? e.message : String(e)}`);
-      return;
-    }
+    const parsed = parseOrError();
+    if (!parsed) return;
 
     setBusy(true);
     try {
       const res = await api.analyzeCustomScenario(parsed);
+      setParsedPayload(parsed);
       setResult(res);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleOpenInWorkbench = async () => {
+    setError(null);
+    const parsed = parsedPayload ?? parseOrError();
+    if (!parsed) return;
+    setBusy(true);
+    try {
+      await onLoadIntoWorkbench(parsed);
+      onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -90,14 +112,24 @@ export function CustomJsonModal({ onClose }: CustomJsonModalProps) {
                   onChange={(e) => void handleFilePick(e.target.files?.[0])}
                 />
               </label>
-              <button
-                type="button"
-                disabled={busy || !rawText.trim()}
-                onClick={() => void handleAnalyze()}
-                className="rounded-sm bg-graphite px-3 py-1 text-[11.5px] font-medium text-white hover:bg-cobalt disabled:opacity-40"
-              >
-                {busy ? "Analyzing..." : "Run replay analysis"}
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={busy || !rawText.trim()}
+                  onClick={() => void handleAnalyze()}
+                  className="rounded-sm border border-line bg-surface px-2.5 py-1 text-[11.5px] font-medium text-graphite hover:border-graphite disabled:opacity-40"
+                >
+                  {busy ? "Running..." : "Preview"}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || !rawText.trim()}
+                  onClick={() => void handleOpenInWorkbench()}
+                  className="rounded-sm bg-graphite px-3 py-1 text-[11.5px] font-medium text-white hover:bg-cobalt disabled:opacity-40"
+                >
+                  Open in workbench
+                </button>
+              </div>
             </div>
             <textarea
               aria-label="Custom scenario JSON payload"

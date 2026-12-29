@@ -74,9 +74,9 @@ The flagship replay models an **18-minute cascading cooling failure** in synthet
 | **Real-time AI tool execution, timeouts & fallbacks** | Five-step traced pipeline (`select_evidence → detect_signal_gaps → synthesize_summary → verify_citations → build_safe_next_check`) with real `asyncio.wait_for` timeout budgets, latency telemetry (`ms`), snapshot hashing, fault-injection toggles, and live citation verification (`7/7 verified`). |
 | **Safe recommended next check** | Every recommendation is tagged **`READ-ONLY · NO ACTUATION`**, lists target BMS points, expected healthy readings, an explicit **"Do not do"** guardrail (no remote breaker resets or valve overrides), and escalation triggers. |
 | **Catch issues before outages** | Quantifies **thermal slope (`°C/min`)**, **projected ETA to ASHRAE 27°C / 32°C limits**, **observed early-warning lead time**, **blast radius** (`racks impacted`), **observability %**, and a clickable **"What changed first"** horizontal causal chain. |
-| **Not hardcoded to one fixture** | **Upload JSON** modal + stateless `POST /api/scenarios/analyze-custom` validates and replays arbitrary equipment IDs, signals, and thresholds (downloadable template at `/api/scenarios/template`). |
-| **Reliability & fallback proof** | **Reliability diff** compares active faults/injections against baseline; **Copy link** creates shareable deep links (`?scenario=...&t=...&ai=...&drop=...`) directly on Vercel with zero DB. |
-| **Pytest coverage for ordering & missing signal** | **23 Pytest tests** covering out-of-order resequencing, timezone normalization, tie-breaking, duplicate suppression, invalid timestamps, missing-signal fallback, injected dropouts, provider timeouts, HTTP/malformed-JSON LLM errors, citation tampering, custom JSON schema validation (`200` + `422`), causal chain & lead-time math, temporal isolation, and a full-timeline healthy-control sweep — plus **4 Vitest tests** and GitHub Actions CI. |
+| **Not hardcoded to one fixture** | Declarative role/category rule engine ([`diagnosis_rules.py`](backend/app/services/diagnosis_rules.py)) + **Upload JSON** modal (`Open in workbench`) that loads arbitrary equipment/signals into the **full interactive schematic, charts, scrubber, timeline, and ordering proof** via `POST /api/scenarios/build-custom`. |
+| **Prose + safety hallucination guardrails** | [`claim_verifier.py`](backend/app/services/claim_verifier.py) checks both structured citations **and** prose numbers next to `[E#]`, dangling `[E99]` IDs, and non-negated unsafe directives (e.g. `"reset the breaker"`). Try **AI mode → Simulate hallucination (blocked)** live. |
+| **Test coverage & ADRs** | **28 Pytest tests** (ordering, duplicate conflicts, missing-signal fallbacks, real `httpx.MockTransport` Gemini hallucination/error harness, healthy sweep) + **9 Vitest tests** (incl. React Testing Library interaction tests for citations, trace & malformed JSON) + [6 Architecture Decision Records](docs/DECISIONS.md). |
 
 ---
 
@@ -97,7 +97,8 @@ flowchart LR
 - **Zero-key default (`deterministic_grounded`):** Instant (`< 2 ms`), reproducible, citation-verified summaries directly from ordered JSON telemetry — works cleanly offline and in public Vercel demos.
 - **Optional live LLM (`live_llm`):** Set `GEMINI_API_KEY` (see [`.env.example`](.env.example)) to call Gemini inside a strict `asyncio.wait_for` timeout budget. If the key is unset, slow, returning malformed JSON, or failing HTTP, the executor **automatically falls back** to deterministic grounded mode and records the exact reason in `execution.fallback_kind`.
 - **Interactive timeout test (`simulate_timeout`):** Switch **AI mode → Simulate timeout fallback** in the UI to watch a real `200 ms` `asyncio` timeout trip, flip the step trace to `TIMEOUT`, display the fallback banner, and serve the verified local summary with full timing telemetry.
-- **Zero-hallucination citation gate:** Every `[E1]`–`[E7]` citation is re-verified against the exact visible event log (`event_id`, `equipment_id`, `signal_key`, `event_ts`, `value`). Tampered values fail verification (`test_citation_verifier_catches_tampered_value`), downgrade confidence, and trigger fallback.
+- **Zero-hallucination prose + safety claim gate:** Every `[E#]` citation is checked against exact source events (`event_id`, `equipment_id`, `signal_key`, `event_ts`, `value`), **and** [`claim_verifier.py`](backend/app/services/claim_verifier.py) inspects prose immediately preceding each `[E#]` for numeric drift, dangling `[E99]` references, or non-negated unsafe actuation directives (`"reset the breaker"`, `"override the valve"`). Any failure trips `citation_verification_failed` fallback automatically.
+- **Interactive adversarial tests:** Switch **AI mode** between **Simulate timeout (200 ms)** and **Simulate hallucination (blocked)** to watch both failure modes get intercepted live inside **Execution trace**.
 - **No silent interpolation:** Null or fault-injected signals break SVG chart lines into shaded violet **`gap`** bands and preserve `last_good_value` separately in the Source Signals table.
 
 ---
@@ -136,21 +137,21 @@ npm run dev
 1. **Catch it before the outage:** Click **Valve stick 10:06** — watch `CHW-VALVE-04` diverge from commanded demand while `Thermal slope` projects ETA to the `27°C` ASHRAE limit before `RACK-B12` breaches.
 2. **Trace what changed first:** Click any chip in the **What changed first** causal bar (`10:06:30 Precursor` → `10:10:00 Telemetry gap`) to jump the playhead and highlight the exact unit.
 3. **Verify missing-signal fallback:** Click **Blower trip + gap 10:10** — note the violet `gap` band on the chart, dashed purple `CRAC-04` node, `92% (11/12)` observability, `74% [native gap]` reliability diff, and **`MISSING`** on `E4`.
-4. **Break it interactively:** Toggle **Drop CHW flow** or switch **AI mode → Simulate timeout fallback**, then click **Inspect trace** to watch the real `200 ms` timeout step and confidence delta.
+4. **Break it interactively:** Toggle **Drop CHW flow**, switch **AI mode → Simulate timeout (200 ms)**, or switch **AI mode → Simulate hallucination (blocked)** — then click **Inspect trace** to watch real interception and fallback deltas.
 5. **Prove event ordering:** Open the **Ordering proof** tab to compare `raw_index → ordered_index`, ingestion lag (`+16.0s`), and deduplicated `event_id`s.
-6. **Upload your own scenario & share a deep link:** Click **Upload JSON** to validate/replay arbitrary telemetry, or click **Copy link** to share an exact replay timestamp.
+6. **Upload your own scenario & share a deep link:** Click **Upload JSON → Open in workbench** to replay arbitrary telemetry across the dynamic schematic and charts, or click **Copy link** to share an exact timestamp.
 
 ---
 
 ## Running Tests & Quality Checks
 
 ```bash
-# Backend: lint + Pytest (23 tests)
+# Backend: lint + Pytest (28 tests)
 cd backend
 ruff check app tests
 pytest -v
 
-# Frontend: typecheck + Vitest (4 tests) + production build
+# Frontend: typecheck + Vitest/RTL (9 tests) + production build
 cd frontend
 npm run typecheck
 npm test
@@ -159,10 +160,10 @@ npm run build
 
 Verified locally:
 - `ruff check app tests` — **All checks passed**
-- `pytest -v` — **23 passed** (`test_ordering.py`, `test_missing_signal.py`, `test_ai_execution.py`, `test_api.py`)
+- `pytest -v` — **28 passed** (`test_ordering.py`, `test_missing_signal.py`, `test_ai_execution.py`, `test_api.py`)
 - `tsc -b` — **0 errors**
-- `vitest run` — **4 passed** (`chartScale.test.ts`, `format.test.ts`)
-- `vite build` — **213.6 kB JS (63.9 kB gzip)**
+- `vitest run` — **9 passed across 4 suites** (`chartScale.test.ts`, `format.test.ts`, `AiSummaryPanel.test.tsx`, `CustomJsonModal.test.tsx`)
+- `vite build` — **216.8 kB JS (64.8 kB gzip)**
 - Headless Chrome CDP verification (desktop + `390×844` mobile, exact `390/390` width with 0 overflow) — **0 console/page errors**
 
 GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs all backend and frontend checks on every push and pull request.
@@ -192,21 +193,24 @@ entangl-telemetry-incident-replay/
 │   │       ├── scenario_loader.py       # Local JSON loader + SHA-256 fingerprinting
 │   │       ├── ordering.py              # Causal sort, UTC normalization, dedup & lag audit
 │   │       ├── telemetry.py             # Zero-leakage point-in-time snapshot & ASHRAE rules
-│   │       ├── ai_summary.py            # Traced AI executor w/ timeouts, fallbacks & citation check
+│   │       ├── ai_summary.py            # Traced AI executor w/ timeouts, fallbacks & Gemini transport
+│   │       ├── diagnosis_rules.py       # Declarative equipment-agnostic fault rule engine
+│   │       ├── claim_verifier.py        # Structured + prose numeric/safety claim verifier
 │   │       └── exporter.py              # Shift-handoff Markdown/JSON brief builder
 │   ├── data/scenarios/                  # 3 local synthetic telemetry JSON files
-│   ├── tests/                           # 23 Pytest tests
+│   ├── tests/                           # 28 Pytest tests (incl. MockTransport LLM harness)
 │   ├── pyproject.toml                   # Python >=3.11 config + ruff/pytest settings
 │   └── requirements.txt                 # Minimal pinned runtime deps for Vercel Python
 ├── frontend/
 │   ├── src/
-│   │   ├── App.tsx                      # Single-screen control-room cockpit + URL deep-link sync
+│   │   ├── App.tsx                      # Single-screen workbench + custom JSON state + URL sync
 │   │   ├── api/                         # Typed client + Pydantic-mirrored interfaces
-│   │   ├── components/                  # OperationalStrip, HallSchematic, TelemetryCharts, AiSummaryPanel, CustomJsonModal, WorkbenchTabs, ...
+│   │   ├── components/                  # OperationalStrip, HallSchematic, TelemetryCharts, AiSummaryPanel, CustomJsonModal, WorkbenchTabs + RTL tests
 │   │   ├── hooks/useReplayPlayer.ts     # Deterministic playback clock (1x–8x, keyboard shortcuts)
 │   │   └── lib/                         # Formatters, SVG gap-segment scaler + Vitest specs
 │   └── vite.config.ts                   # /api dev proxy (supports VITE_API_TARGET)
 ├── docs/
+│   ├── DECISIONS.md                     # 6 Architecture Decision Records (ADRs)
 │   ├── demo.mp4                         # Silent H.264 walkthrough archive (no audio)
 │   └── images/                          # Inline demo.gif + 2× Retina screenshots from live app
 ├── .github/workflows/ci.yml             # Backend + Frontend CI workflow
@@ -222,7 +226,8 @@ entangl-telemetry-incident-replay/
 | `GET` | `/api/health` | Service status, `simulated_data` flag, scenario count, live LLM availability. |
 | `GET` | `/api/scenarios` | Lists available local JSON scenarios with ordering/gap counts and SHA-256 fingerprints. |
 | `GET` | `/api/scenarios/template` | Returns a minimal valid custom JSON template for upload testing. |
-| `POST` | `/api/scenarios/analyze-custom` | Validates and replays arbitrary user-uploaded telemetry JSON (stateless, max 2,000 events). |
+| `POST` | `/api/scenarios/build-custom` | Validates arbitrary JSON and builds full `ScenarioDetail` for interactive workbench replay. |
+| `POST` | `/api/scenarios/analyze-custom` | Validates and analyzes arbitrary user-uploaded telemetry JSON (stateless, max 2,000 events). |
 | `GET` | `/api/scenarios/{id}?exclude_signals=...` | Full scenario metadata, series, milestones, raw preview, and ordering audit. |
 | `POST` | `/api/scenarios/{id}/analyze` | Point-in-time snapshot, KPIs, causal chain, reliability diff, timeline, AI summary & trace. |
 | `POST` | `/api/scenarios/{id}/export` | Shift-handoff brief as both Markdown and structured JSON with simulated-data header. |

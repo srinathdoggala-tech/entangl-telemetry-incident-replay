@@ -134,9 +134,11 @@ export function OperationalStrip({
                       <span className="text-[11px] font-medium text-gap">
                         {cmp.current_fallback_kind === "provider_timeout"
                           ? "timeout fallback"
-                          : cmp.current_fallback_kind === "missing_signal"
-                            ? "native gap"
-                            : cmp.current_fallback_kind}
+                          : cmp.current_fallback_kind === "citation_verification_failed"
+                            ? "claim blocked"
+                            : cmp.current_fallback_kind === "missing_signal"
+                              ? "native gap"
+                              : cmp.current_fallback_kind}
                       </span>
                     </>
                   )}

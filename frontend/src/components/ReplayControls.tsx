@@ -261,6 +261,7 @@ export function ReplayControls({
               >
                 <option value="deterministic">Deterministic grounded</option>
                 <option value="simulate_timeout">Simulate timeout (200 ms)</option>
+                <option value="simulate_hallucination">Simulate hallucination (blocked)</option>
                 <option value="live_llm">Live LLM (auto-fallback)</option>
               </select>
             </label>
