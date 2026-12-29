@@ -16,7 +16,7 @@
 
 ![Silent walkthrough of Entangl Telemetry Incident Replay: baseline, valve-stick precursor with slope ETA, blower trip with missing-sensor fallback, standby cutover, real 200 ms timeout trace, ordering proof, and custom JSON upload](docs/images/demo.gif)
 
-_7-beat silent capture (`770 KB` inline GIF; no audio track). A companion silent H.264 archive is stored at [`docs/demo.mp4`](docs/demo.mp4)._
+_7-beat silent capture (`906 KB` inline GIF; no audio track). A companion silent H.264 archive is stored at [`docs/demo.mp4`](docs/demo.mp4)._
 
 ![Entangl Telemetry Incident Replay — CRAC-04 cooling failure with operational KPIs, causal chain, Hall B schematic, missing return-air sensor gap, evidence-cited AI summary, and safe read-only next check](docs/images/overview.png)
 
@@ -162,8 +162,8 @@ Verified locally:
 - `pytest -v` — **23 passed** (`test_ordering.py`, `test_missing_signal.py`, `test_ai_execution.py`, `test_api.py`)
 - `tsc -b` — **0 errors**
 - `vitest run` — **4 passed** (`chartScale.test.ts`, `format.test.ts`)
-- `vite build` — **209.6 kB JS (62.4 kB gzip)**
-- Headless Chrome CDP verification (desktop + `390×844` mobile, no horizontal overflow) — **0 console/page errors**
+- `vite build` — **213.6 kB JS (63.9 kB gzip)**
+- Headless Chrome CDP verification (desktop + `390×844` mobile, exact `390/390` width with 0 overflow) — **0 console/page errors**
 
 GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs all backend and frontend checks on every push and pull request.
 
