@@ -1,6 +1,7 @@
 # Entangl Telemetry Incident Replay
 
 [![CI](https://github.com/srinathdoggala-tech/entangl-telemetry-incident-replay/actions/workflows/ci.yml/badge.svg)](https://github.com/srinathdoggala-tech/entangl-telemetry-incident-replay/actions/workflows/ci.yml)
+[![Live Demo](https://img.shields.io/badge/demo-Vercel%20Live-0B5FFF.svg)](https://entangl-telemetry-incident-replay.vercel.app/)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB.svg)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688.svg)](https://fastapi.tiangolo.com/)
 [![React + TypeScript](https://img.shields.io/badge/React%2018-TypeScript-0B5FFF.svg)](https://react.dev/)
@@ -9,7 +10,7 @@
 
 **A local-first FastAPI + React incident replay console for data center cooling faults — built to show what failed first, surface missing-sensor blind spots honestly, ground every AI claim in verified telemetry, and recommend a safe read-only next check.**
 
-> **Live Demo (Vercel):** Ready for one-click deployment via [`vercel.json`](vercel.json) (Vercel Services). _After importing this repo into Vercel, replace this line with your public `https://*.vercel.app` URL._ — See [Deploy to Vercel in 1 minute](#deploy-to-vercel-in-1-minute).
+> **Live Demo:** [entangl-telemetry-incident-replay.vercel.app](https://entangl-telemetry-incident-replay.vercel.app/) — zero login, zero API keys required (synthetic data only).
 
 ![Entangl Telemetry Incident Replay — CRAC-04 cooling failure with blower trip, missing return-air sensor gap, evidence-cited AI summary, and safe read-only next check](docs/images/overview.png)
 
@@ -164,7 +165,7 @@ The repository ships with a turnkey [`vercel.json`](vercel.json) configured for 
 1. Open [vercel.com/new](https://vercel.com/new) and import `https://github.com/srinathdoggala-tech/entangl-telemetry-incident-replay.git`.
 2. Keep the detected root directory (`.`) — `vercel.json` routes `/api/(.*)` to `backend` (`app.main:app`) and `/(.*)` to `frontend` (Vite SPA).
 3. Click **Deploy** (no environment variables are required for zero-key grounded mode; optionally add `GEMINI_API_KEY` to enable live LLM synthesis with automatic fallback).
-4. Paste your live `https://<project>.vercel.app` link into the top of this README.
+4. The live deployment is published at [https://entangl-telemetry-incident-replay.vercel.app/](https://entangl-telemetry-incident-replay.vercel.app/).
 
 ---
 
