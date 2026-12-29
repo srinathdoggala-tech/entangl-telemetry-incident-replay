@@ -76,7 +76,7 @@ The flagship replay models an **18-minute cascading cooling failure** in synthet
 | **Catch issues before outages** | Quantifies **thermal slope (`°C/min`)**, **projected ETA to ASHRAE 27°C / 32°C limits**, **observed early-warning lead time**, **blast radius** (`racks impacted`), **observability %**, and a clickable **"What changed first"** horizontal causal chain. |
 | **Not hardcoded to one fixture** | Declarative role/category rule engine ([`diagnosis_rules.py`](backend/app/services/diagnosis_rules.py)) + **Upload JSON** modal (`Open in workbench`) that loads arbitrary equipment/signals into the **full interactive schematic, charts, scrubber, timeline, and ordering proof** via `POST /api/scenarios/build-custom`. |
 | **Prose + safety hallucination guardrails** | [`claim_verifier.py`](backend/app/services/claim_verifier.py) checks both structured citations **and** prose numbers next to `[E#]`, dangling `[E99]` IDs, and non-negated unsafe directives (e.g. `"reset the breaker"`). Try **AI mode → Simulate hallucination (blocked)** live. |
-| **Test coverage & ADRs** | **28 Pytest tests** (ordering, duplicate conflicts, missing-signal fallbacks, real `httpx.MockTransport` Gemini hallucination/error harness, healthy sweep) + **9 Vitest tests** (incl. React Testing Library interaction tests for citations, trace & malformed JSON) + [6 Architecture Decision Records](docs/DECISIONS.md). |
+| **Test coverage, ADRs & eval report** | **28 Pytest tests** (ordering, duplicate conflicts, missing-signal fallbacks, real `httpx.MockTransport` Gemini hallucination/error harness, healthy sweep) + **9 Vitest tests** (incl. React Testing Library interaction tests) + [6 ADRs](docs/DECISIONS.md) + [reproducible adversarial eval report](docs/EVAL_REPORT.md) (`p50 2.68 ms`, `0.0%` FP, plus honestly documented known escape cases). |
 
 ---
 
@@ -211,6 +211,7 @@ entangl-telemetry-incident-replay/
 │   └── vite.config.ts                   # /api dev proxy (supports VITE_API_TARGET)
 ├── docs/
 │   ├── DECISIONS.md                     # 6 Architecture Decision Records (ADRs)
+│   ├── EVAL_REPORT.md                   # Reproducible eval metrics & honest known escape cases
 │   ├── demo.mp4                         # Silent H.264 walkthrough archive (no audio)
 │   └── images/                          # Inline demo.gif + 2× Retina screenshots from live app
 ├── .github/workflows/ci.yml             # Backend + Frontend CI workflow
