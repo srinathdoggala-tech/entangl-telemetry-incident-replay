@@ -158,20 +158,6 @@ export function HallSchematic({
             {/* Architectural dot grid drafting ground */}
             <rect width="684" height="310" fill="url(#cad-dots)" />
 
-            {/* Zone labels */}
-            <text x="24" y="13" fontSize="8.5" fontFamily="JetBrains Mono, monospace" fill="#8B94A2">
-              SUPPLY HEADER
-            </text>
-            <text x="24" y="92" fontSize="8.5" fontFamily="JetBrains Mono, monospace" fill="#8B94A2">
-              AIR HANDLERS (N+1)
-            </text>
-            <text x="24" y="206" fontSize="8.5" fontFamily="JetBrains Mono, monospace" fill="#8B94A2">
-              COLD AISLE RACKS
-            </text>
-            <text x="528" y="92" fontSize="8.5" fontFamily="JetBrains Mono, monospace" fill="#8B94A2">
-              POWER CONTROL
-            </text>
-
             {/* Isolating vertical drafting line */}
             <line x1="510" y1="20" x2="510" y2="288" stroke="#DFE3E8" strokeWidth="1" strokeDasharray="3 3" />
 
@@ -231,6 +217,29 @@ export function HallSchematic({
                 <path d="M468 251 H528" stroke="#C5CCD6" strokeWidth="1.2" strokeDasharray="3 3" />
               </g>
             )}
+
+            {/* Zone labels painted above pipes with crisp drafting halos */}
+            {[
+              { x: 24, y: 13, text: "SUPPLY HEADER" },
+              { x: 24, y: 92, text: "AIR HANDLERS (N+1)" },
+              { x: 24, y: 206, text: "COLD AISLE RACKS" },
+              { x: 528, y: 92, text: "POWER CONTROL" },
+            ].map((lbl) => (
+              <text
+                key={lbl.text}
+                x={lbl.x}
+                y={lbl.y}
+                fontSize="8.5"
+                fontFamily="JetBrains Mono, monospace"
+                fill="#7B8594"
+                stroke="#FCFDFF"
+                strokeWidth="4.5"
+                strokeLinejoin="round"
+                style={{ paintOrder: "stroke" }}
+              >
+                {lbl.text}
+              </text>
+            ))}
 
             {/* Equipment silhouettes */}
             {boxes.map((box) => {
