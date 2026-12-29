@@ -93,12 +93,14 @@ def list_scenarios(scenario_dir: Path | None = None) -> list[ScenarioSummary]:
     return summaries
 
 
-def build_scenario_detail(
-    scenario_id: str,
+def build_scenario_detail_from_file(
+    scenario: ScenarioFile,
     exclude_signals: set[str] | None = None,
-    scenario_dir: Path | None = None,
+    digest: str | None = None,
 ) -> ScenarioDetail:
-    scenario, digest = get_scenario_file(scenario_id, scenario_dir)
+    if digest is None:
+        raw = scenario.model_dump_json().encode("utf-8")
+        digest = hashlib.sha256(raw).hexdigest()[:16]
     signal_defs = {s.key: s for s in scenario.signals}
     ordered = order_events(scenario.events, signal_defs, exclude_signals=exclude_signals)
 
@@ -116,9 +118,6 @@ def build_scenario_detail(
                     event_id=ev.event_id,
                 )
             )
-
-    # Preview raw events highlighting out-of-order entries so the UI can prove resequencing.
-    raw_preview = scenario.events[:24]
 
     return ScenarioDetail(
         id=scenario.id,
@@ -141,5 +140,14 @@ def build_scenario_detail(
         series=series,
         ordering_audit=ordered.audit,
         fingerprint_sha256=digest,
-        raw_preview=raw_preview,
+        raw_preview=scenario.events[:24],
     )
+
+
+def build_scenario_detail(
+    scenario_id: str,
+    exclude_signals: set[str] | None = None,
+    scenario_dir: Path | None = None,
+) -> ScenarioDetail:
+    scenario, digest = get_scenario_file(scenario_id, scenario_dir)
+    return build_scenario_detail_from_file(scenario, exclude_signals=exclude_signals, digest=digest)

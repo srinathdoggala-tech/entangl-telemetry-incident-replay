@@ -161,7 +161,7 @@ def test_deduplicates_repeated_event_id_keeping_earliest_ingested():
     assert result.audit.ordered_count == 1
     assert result.audit.duplicate_count == 1
     assert result.events[0].value == 101.5
-    assert result.events[0].dedup_note == "duplicate copy suppressed"
+    assert result.events[0].dedup_note == "duplicate conflict: kept earliest ingested value"
     assert "dup-01" in result.audit.duplicates_removed
 
 

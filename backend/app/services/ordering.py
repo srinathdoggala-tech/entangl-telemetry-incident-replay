@@ -83,9 +83,10 @@ def order_events(
             continue
         parsed.append((raw_idx, ev, event_ts, ingested_ts))
 
-    # Deduplicate by event_id, keeping the earliest ingested (then earliest raw) copy.
+    # Deduplicate by event_id, keeping earliest ingested copy; flag conflicting payloads!
     seen: dict[str, tuple[int, RawTelemetryEvent, datetime, datetime]] = {}
     duplicates_removed: list[str] = []
+    conflicting_duplicates: set[str] = set()
 
     for item in parsed:
         raw_idx, ev, event_ts, ingested_ts = item
@@ -94,6 +95,8 @@ def order_events(
         else:
             prev = seen[ev.event_id]
             duplicates_removed.append(ev.event_id)
+            if prev[1].value != ev.value:
+                conflicting_duplicates.add(ev.event_id)
             if (ingested_ts, raw_idx) < (prev[3], prev[0]):
                 seen[ev.event_id] = item
 
@@ -206,7 +209,11 @@ def order_events(
                 message=ev.message,
                 quality=quality,
                 severity=severity,
-                dedup_note="duplicate copy suppressed" if ev.event_id in dup_set else None,
+                dedup_note=(
+                    "duplicate conflict: kept earliest ingested value"
+                    if ev.event_id in conflicting_duplicates
+                    else ("duplicate copy suppressed" if ev.event_id in dup_set else None)
+                ),
             )
         )
 

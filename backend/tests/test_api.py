@@ -82,6 +82,17 @@ def test_custom_json_template_and_stateless_replay_endpoint():
     assert body["fallback_comparison"] is not None
 
 
+def test_custom_json_build_detail_for_full_workbench():
+    tpl = client.get("/api/scenarios/template").json()
+    res = client.post("/api/scenarios/build-custom", json={"scenario": tpl})
+    assert res.status_code == 200
+    detail = res.json()
+    assert detail["id"] == "custom-rack-thermal-demo"
+    assert len(detail["timestamps"]) == 3
+    assert "rack_c02.inlet_temp_c" in detail["series"]
+    assert "crac_c1.flow_lpm" in detail["series"]
+
+
 def test_custom_json_rejects_malformed_schema_with_422():
     res = client.post(
         "/api/scenarios/analyze-custom",

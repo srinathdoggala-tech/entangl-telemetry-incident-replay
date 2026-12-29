@@ -25,6 +25,7 @@ from app.services.ordering import order_events
 from app.services.scenario_loader import (
     ScenarioNotFoundError,
     build_scenario_detail,
+    build_scenario_detail_from_file,
     get_scenario_file,
     list_scenarios,
 )
@@ -87,7 +88,11 @@ async def _evaluate_scenario(
     # Reliability diff: compare against clean un-injected deterministic baseline when a
     # fallback, fault injection, or missing signal is active.
     comparison: FallbackComparison | None = None
-    if excluded or req.ai_mode == "simulate_timeout" or snapshot.missing_signal_alerts:
+    if (
+        excluded
+        or req.ai_mode in ("simulate_timeout", "simulate_hallucination")
+        or snapshot.missing_signal_alerts
+    ):
         base_ordered = order_events(scenario.events, signal_defs, exclude_signals=set())
         base_snap = build_point_in_time_snapshot(
             scenario=scenario,
@@ -107,6 +112,11 @@ async def _evaluate_scenario(
             note = (
                 f"Fault injection dropped {len(excluded)} signal(s); confidence shifted "
                 f"{delta:+d} pts, fallback='{ai_summary.execution.fallback_kind}'."
+            )
+        elif req.ai_mode == "simulate_hallucination":
+            note = (
+                "Adversarial LLM prose/safety claim intercepted by verifier; "
+                "served verified deterministic fallback."
             )
         elif req.ai_mode == "simulate_timeout":
             v_ok = ai_summary.execution.citations_verified
@@ -311,6 +321,20 @@ def get_custom_template() -> dict[str, object]:
             },
         ],
     }
+
+
+@app.post("/api/scenarios/build-custom", response_model=ScenarioDetail)
+def build_custom_scenario_detail(req: CustomAnalyzeRequest) -> ScenarioDetail:
+    """Validate and convert an uploaded custom JSON scenario into full workbench data."""
+    if len(req.scenario.events) > MAX_CUSTOM_EVENTS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Custom scenario exceeds maximum allowed events ({MAX_CUSTOM_EVENTS}).",
+        )
+    if not req.scenario.signals:
+        raise HTTPException(status_code=422, detail="Scenario must define at least one signal.")
+    excluded = {s.strip() for s in req.exclude_signals if s.strip()}
+    return build_scenario_detail_from_file(req.scenario, exclude_signals=excluded)
 
 
 @app.post("/api/scenarios/analyze-custom", response_model=AnalysisResponse)

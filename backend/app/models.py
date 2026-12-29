@@ -27,7 +27,7 @@ FallbackKind = Literal[
     "no_api_key",
     "citation_verification_failed",
 ]
-AiMode = Literal["deterministic", "live_llm", "simulate_timeout"]
+AiMode = Literal["deterministic", "live_llm", "simulate_timeout", "simulate_hallucination"]
 ConfidenceLevel = Literal["high", "medium", "low"]
 
 
