@@ -56,4 +56,91 @@ def test_export_brief_contains_simulated_disclaimer_and_safe_check():
     assert "SIMULATED DATA NOTICE" in body["markdown"]
     assert "READ-ONLY" in body["markdown"]
     assert "Missing-signal fallback" in body["markdown"]
+    assert "Causal Sequence" in body["markdown"]
+    assert "Observability:" in body["markdown"]
     assert body["filename_base"].startswith("entangl-brief-crac04-cooling-failure")
+
+
+def test_custom_json_template_and_stateless_replay_endpoint():
+    tpl = client.get("/api/scenarios/template")
+    assert tpl.status_code == 200
+    template_json = tpl.json()
+
+    res = client.post(
+        "/api/scenarios/analyze-custom",
+        json={"scenario": template_json, "ai_mode": "deterministic"},
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["scenario_id"] == "custom-rack-thermal-demo"
+    assert body["overall_status"] == "warning"
+    assert "crac_c1.flow_lpm" in body["ai_summary"]["missing_signals"]
+    assert body["ai_summary"]["execution"]["fallback_kind"] == "missing_signal"
+    assert body["ai_summary"]["execution"]["citation_check_passed"] is True
+    assert body["operational_metrics"]["total_racks"] == 1
+    assert body["operational_metrics"]["observability_pct"] == 50
+    assert body["fallback_comparison"] is not None
+
+
+def test_custom_json_rejects_malformed_schema_with_422():
+    res = client.post(
+        "/api/scenarios/analyze-custom",
+        json={"scenario": {"id": "broken"}},
+    )
+    assert res.status_code == 422
+
+
+def test_operational_metrics_lead_time_and_causal_chain():
+    precursor = client.post(
+        "/api/scenarios/crac04-cooling-failure/analyze",
+        json={"cursor_ts": "2026-10-14T10:08:00Z", "ai_mode": "deterministic"},
+    ).json()
+    assert precursor["operational_metrics"]["thermal_slope_c_per_min"] > 0
+    assert precursor["operational_metrics"]["breach_status"] == "approaching"
+    assert precursor["operational_metrics"]["projected_warn_eta_min"] is not None
+
+    peak = client.post(
+        "/api/scenarios/crac04-cooling-failure/analyze",
+        json={"cursor_ts": "2026-10-14T10:13:30Z", "ai_mode": "deterministic"},
+    ).json()
+    assert peak["operational_metrics"]["breach_status"] == "breached_crit"
+    assert peak["operational_metrics"]["lead_time_before_crit_s"] > 0
+    assert peak["operational_metrics"]["affected_racks"] >= 2
+    assert peak["operational_metrics"]["power_control_status"] == "nominal"
+    chain = peak["causal_chain"]
+    assert len(chain) >= 4
+    assert [step["order"] for step in chain] == list(range(1, len(chain) + 1))
+    assert [step["ts"] for step in chain] == sorted(step["ts"] for step in chain)
+    assert chain[0]["stage"] == "precursor"
+
+
+def test_fault_injection_populates_reliability_diff():
+    res = client.post(
+        "/api/scenarios/crac04-cooling-failure/analyze",
+        json={
+            "cursor_ts": "2026-10-14T10:06:30Z",
+            "exclude_signals": ["chw_loop_b.flow_lpm", "crac04.return_air_temp_c"],
+            "ai_mode": "deterministic",
+        },
+    )
+    assert res.status_code == 200
+    cmp = res.json()["fallback_comparison"]
+    assert cmp is not None
+    assert cmp["baseline_confidence_score"] > cmp["current_confidence_score"]
+    assert cmp["confidence_delta"] < 0
+    assert cmp["current_fallback_kind"] == "missing_signal"
+
+
+def test_full_timeline_sweep_healthy_control_zero_false_positives():
+    detail = client.get("/api/scenarios/hall-a-healthy-control").json()
+    for ts in detail["timestamps"]:
+        res = client.post(
+            "/api/scenarios/hall-a-healthy-control/analyze",
+            json={"cursor_ts": ts, "ai_mode": "deterministic"},
+        )
+        assert res.status_code == 200
+        body = res.json()
+        assert body["overall_status"] == "nominal"
+        assert body["missing_signal_alerts"] == []
+        assert body["ai_summary"]["execution"]["fallback_triggered"] is False
+        assert body["ai_summary"]["execution"]["citation_check_passed"] is True

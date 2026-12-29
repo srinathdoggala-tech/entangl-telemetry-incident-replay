@@ -5,6 +5,9 @@ interface TopBarProps {
   activeId: string;
   onSelectScenario: (id: string) => void;
   onOpenExport: () => void;
+  onOpenCustomJson: () => void;
+  onCopyLink: () => void;
+  linkCopied: boolean;
   exportDisabled: boolean;
 }
 
@@ -13,6 +16,9 @@ export function TopBar({
   activeId,
   onSelectScenario,
   onOpenExport,
+  onOpenCustomJson,
+  onCopyLink,
+  linkCopied,
   exportDisabled,
 }: TopBarProps) {
   return (
@@ -74,6 +80,23 @@ export function TopBar({
             <span className="h-1.5 w-1.5 rounded-full bg-ochre" />
             SIMULATED DATA
           </span>
+
+          <button
+            type="button"
+            onClick={onOpenCustomJson}
+            className="hidden rounded border border-hairline bg-white px-2.5 py-1.5 text-xs font-medium text-ink transition-colors hover:border-ink hover:bg-canvas md:inline-block"
+          >
+            Upload JSON
+          </button>
+
+          <button
+            type="button"
+            onClick={onCopyLink}
+            disabled={exportDisabled}
+            className="hidden rounded border border-hairline bg-white px-2.5 py-1.5 text-xs font-medium text-ink transition-colors hover:border-ink hover:bg-canvas disabled:opacity-50 sm:inline-block"
+          >
+            {linkCopied ? "Link copied" : "Copy link"}
+          </button>
 
           <button
             type="button"

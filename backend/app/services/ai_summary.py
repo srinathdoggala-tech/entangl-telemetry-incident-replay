@@ -211,6 +211,32 @@ def _build_safe_next_check(snapshot: SnapshotResult) -> SafeNextCheck:
             ),
         )
 
+    if not any(k in sig_map for k in ("rack_b12.inlet_temp_c", "crac04.fan_speed_pct")):
+        anomalies = [s for s in snapshot.signal_snapshots if s.severity != "nominal"]
+        targets = [s.bms_point for s in anomalies[:3]] or [
+            m.signal_key for m in snapshot.missing_signal_alerts[:3]
+        ] or [s.bms_point for s in snapshot.signal_snapshots[:3]]
+        return SafeNextCheck(
+            title="Verify flagged equipment points locally in read-only view",
+            safety_classification="READ-ONLY · NO ACTUATION",
+            requires_onsite=snapshot.overall_status == "critical",
+            target_points=targets,
+            steps=[
+                "Confirm the flagged telemetry values match local BMS/PLC read-only displays.",
+                "Audit any missing points for gateway timeout or sensor fault before acting.",
+                "Cross-check unaffected control signals to isolate local vs. upstream faults.",
+            ],
+            expected_healthy=(
+                "All flagged signals return inside configured expected operating bands."
+            ),
+            do_not_do=(
+                "Do NOT trigger remote resets or override control loops from unverified data."
+            ),
+            escalation_trigger=(
+                "Escalate to on-call facilities lead if critical state persists > 2 polls."
+            ),
+        )
+
     if fan and fan.latest_value is not None and fan.latest_value <= 5.0:
         missing_note = (
             " Inspect return-air RTD wiring/point health because live return telemetry is absent."
@@ -456,6 +482,45 @@ def _synthesize_deterministic(
                 "BMS points before attributing fault solely to CHW or CRAC hardware."
             )
             return headline, " ".join(parts), root_cause, confidence, score, fallback_banner
+
+    # Generic fallback for arbitrary uploaded custom JSON scenarios.
+    if not any(k in sig_map for k in ("rack_b12.inlet_temp_c", "crac04.fan_speed_pct")):
+        anomalies = [s for s in snapshot.signal_snapshots if s.severity != "nominal"]
+        top = anomalies[0] if anomalies else None
+        if top is None and missing:
+            headline = "Telemetry gap detected — conservative fallback active"
+            names = ", ".join(m.label for m in missing[:3])
+            narrative = (
+                f"Primary signal(s) stopped reporting ({names}) at "
+                f"{snapshot.cursor_ts.strftime('%H:%M:%SZ')}. "
+                "No missing values are imputed and confidence is downgraded."
+            )
+            root_cause = "Sensor/gateway outage or unmonitored fault — verify field points locally."
+        elif top is not None:
+            t_cite = cite(top.key)
+            val_txt = (
+                f"{top.latest_value:g} {top.unit}".strip()
+                if top.latest_value is not None
+                else "MISSING"
+            )
+            headline = f"{top.equipment_id} {top.label} breached {top.severity} limit"
+            narrative = (
+                f"In custom replay {scenario.data_hall}, {top.label} on {top.equipment_id} "
+                f"reached {val_txt}{t_cite} ({top.threshold_status}). "
+                f"{len(anomalies)} active anomaly signal(s) and {len(missing)} gap(s) observed."
+            )
+            root_cause = (
+                f"Threshold violation originated on {top.equipment_id}; "
+                "verify adjacent upstream equipment before any corrective actuation."
+            )
+        else:
+            headline = f"{scenario.data_hall} custom telemetry remains nominal"
+            narrative = (
+                f"No threshold breaches or missing signals detected across "
+                f"{snapshot.events_considered} ordered events."
+            )
+            root_cause = "No active fault hypothesis — baseline operating envelope."
+        return headline, narrative, root_cause, confidence, score, fallback_banner
 
     # Precursor stage: valve sticking + rising temp BEFORE fan trip!
     if fan is None or fan.latest_value is None or fan.latest_value > 5:

@@ -279,6 +279,55 @@ export interface AiSummaryResult {
   execution: ExecutionTelemetry;
 }
 
+export interface CausalStep {
+  order: number;
+  ts: string;
+  equipment_id: string;
+  signal_key: string;
+  event_id: string;
+  stage:
+    | "precursor"
+    | "restriction"
+    | "trip"
+    | "gap"
+    | "excursion"
+    | "mitigation"
+    | "nominal";
+  label: string;
+  detail: string;
+  severity: Severity;
+}
+
+export interface OperationalMetrics {
+  thermal_slope_c_per_min: number | null;
+  hottest_signal_key: string | null;
+  hottest_signal_label: string | null;
+  hottest_temp_c: number | null;
+  breach_status: "nominal" | "approaching" | "breached_warn" | "breached_crit";
+  projected_warn_eta_min: number | null;
+  projected_crit_eta_min: number | null;
+  lead_time_before_crit_s: number | null;
+  affected_racks: number;
+  total_racks: number;
+  observability_pct: number;
+  reporting_signals: number;
+  total_signals: number;
+  power_control_status: "nominal" | "elevated" | "missing" | "none";
+}
+
+export interface FallbackComparison {
+  baseline_confidence_score: number;
+  baseline_confidence: ConfidenceLevel;
+  baseline_fallback_kind: FallbackKind;
+  baseline_reporting_signals: number;
+  current_confidence_score: number;
+  current_confidence: ConfidenceLevel;
+  current_fallback_kind: FallbackKind;
+  current_reporting_signals: number;
+  confidence_delta: number;
+  note: string;
+}
+
 export interface AnalyzeRequest {
   cursor_ts: string;
   exclude_signals: string[];
@@ -301,6 +350,9 @@ export interface AnalysisResponse {
   signal_snapshots: SignalSnapshot[];
   missing_signal_alerts: MissingSignalAlert[];
   timeline: TimelineEntry[];
+  causal_chain: CausalStep[];
+  operational_metrics: OperationalMetrics;
+  fallback_comparison: FallbackComparison | null;
   ordering_audit: OrderingAudit;
   ai_summary: AiSummaryResult;
   events_considered: number;

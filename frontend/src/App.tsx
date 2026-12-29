@@ -10,14 +10,31 @@ import type {
   TimelineEntry,
 } from "./api/types";
 import { AiSummaryPanel } from "./components/AiSummaryPanel";
+import { CustomJsonModal } from "./components/CustomJsonModal";
 import { ExportModal } from "./components/ExportModal";
 import { HallSchematic } from "./components/HallSchematic";
+import { OperationalStrip } from "./components/OperationalStrip";
 import { ReplayControls } from "./components/ReplayControls";
 import { TelemetryCharts } from "./components/TelemetryCharts";
 import { TopBar } from "./components/TopBar";
 import { WorkbenchTabs } from "./components/WorkbenchTabs";
 import { useReplayPlayer } from "./hooks/useReplayPlayer";
 import { findNearestTimestampIndex } from "./lib/chartScale";
+
+function readInitialUrlParams() {
+  const params = new URLSearchParams(window.location.search);
+  const scenario = params.get("scenario") ?? "";
+  const t = params.get("t");
+  const aiRaw = params.get("ai");
+  const ai: AiMode =
+    aiRaw === "simulate_timeout" || aiRaw === "live_llm" ? aiRaw : "deterministic";
+  const drop = params
+    .get("drop")
+    ?.split(",")
+    .map((s) => s.trim())
+    .filter(Boolean) ?? [];
+  return { scenario, t, ai, drop };
+}
 
 function pickInitialCursorIndex(detail: ScenarioDetail): number {
   const preferredById: Record<string, string> = {
@@ -34,13 +51,14 @@ function pickInitialCursorIndex(detail: ScenarioDetail): number {
 }
 
 export default function App() {
+  const initialParamsRef = useRef(readInitialUrlParams());
   const [scenarios, setScenarios] = useState<ScenarioSummary[]>([]);
   const [activeId, setActiveId] = useState<string>("");
   const [scenario, setScenario] = useState<ScenarioDetail | null>(null);
   const [analysis, setAnalysis] = useState<AnalysisResponse | null>(null);
   const [cursorIndex, setCursorIndex] = useState<number>(0);
-  const [aiMode, setAiMode] = useState<AiMode>("deterministic");
-  const [excludeSignals, setExcludeSignals] = useState<string[]>([]);
+  const [aiMode, setAiMode] = useState<AiMode>(initialParamsRef.current.ai);
+  const [excludeSignals, setExcludeSignals] = useState<string[]>(initialParamsRef.current.drop);
   const [selectedEquipmentId, setSelectedEquipmentId] = useState<string | null>(null);
   const [highlightedEventId, setHighlightedEventId] = useState<string | null>(null);
   const [loadingScenario, setLoadingScenario] = useState<boolean>(true);
@@ -49,6 +67,8 @@ export default function App() {
   const [exportOpen, setExportOpen] = useState<boolean>(false);
   const [exportLoading, setExportLoading] = useState<boolean>(false);
   const [exportData, setExportData] = useState<ExportResponse | null>(null);
+  const [customJsonOpen, setCustomJsonOpen] = useState<boolean>(false);
+  const [linkCopied, setLinkCopied] = useState<boolean>(false);
 
   const analyzeAbortRef = useRef<AbortController | null>(null);
 
@@ -68,7 +88,9 @@ export default function App() {
         if (!active) return;
         setScenarios(list);
         if (list.length > 0) {
-          setActiveId(list[0].id);
+          const requested = initialParamsRef.current.scenario;
+          const match = list.find((s) => s.id === requested);
+          setActiveId(match ? match.id : list[0].id);
         } else {
           setError("No synthetic scenario JSON files found in backend/data/scenarios.");
           setLoadingScenario(false);
@@ -104,8 +126,16 @@ export default function App() {
         if (!active) return;
         setScenario(detail);
         if (isScenarioSwitch) {
+          const isInitialLoad = prevScenarioIdRef.current === "";
           prevScenarioIdRef.current = activeId;
-          setCursorIndex(pickInitialCursorIndex(detail));
+          if (isInitialLoad && initialParamsRef.current.t) {
+            setCursorIndex(
+              findNearestTimestampIndex(detail.timestamps, initialParamsRef.current.t),
+            );
+            initialParamsRef.current.t = null;
+          } else {
+            setCursorIndex(pickInitialCursorIndex(detail));
+          }
         }
         setLoadingScenario(false);
       })
@@ -158,6 +188,24 @@ export default function App() {
       controller.abort();
     };
   }, [scenario, cursorIndex, excludeSignals, aiMode]);
+
+  // Keep shareable deep-link URL in sync without cluttering history.
+  useEffect(() => {
+    if (!scenario || scenario.timestamps.length === 0) return;
+    const cursorTs = scenario.timestamps[Math.min(cursorIndex, scenario.timestamps.length - 1)];
+    const params = new URLSearchParams();
+    params.set("scenario", scenario.id);
+    if (cursorTs) params.set("t", cursorTs);
+    if (aiMode !== "deterministic") params.set("ai", aiMode);
+    if (excludeSignals.length > 0) params.set("drop", excludeSignals.join(","));
+    window.history.replaceState(null, "", `${window.location.pathname}?${params.toString()}`);
+  }, [scenario, cursorIndex, aiMode, excludeSignals]);
+
+  const handleCopyLink = async () => {
+    await navigator.clipboard.writeText(window.location.href);
+    setLinkCopied(true);
+    window.setTimeout(() => setLinkCopied(false), 1800);
+  };
 
   const handleSelectScenario = (id: string) => {
     setExcludeSignals([]);
@@ -225,6 +273,9 @@ export default function App() {
         activeId={activeId}
         onSelectScenario={handleSelectScenario}
         onOpenExport={() => void handleOpenExport()}
+        onOpenCustomJson={() => setCustomJsonOpen(true)}
+        onCopyLink={() => void handleCopyLink()}
+        linkCopied={linkCopied}
         exportDisabled={!analysis}
       />
 
@@ -277,6 +328,19 @@ export default function App() {
               onToggleExcludeSignal={handleToggleExcludeSignal}
               loadingAnalysis={loadingAnalysis}
             />
+
+            {analysis && (
+              <OperationalStrip
+                analysis={analysis}
+                highlightedEventId={highlightedEventId}
+                onJumpToCausalStep={(step) => {
+                  setPlaying(false);
+                  setCursorIndex(findNearestTimestampIndex(scenario.timestamps, step.ts));
+                  setHighlightedEventId(step.event_id);
+                  setSelectedEquipmentId(step.equipment_id);
+                }}
+              />
+            )}
 
             {/* Primary split cockpit */}
             <div className="grid gap-4 lg:grid-cols-12">
@@ -339,6 +403,8 @@ export default function App() {
           onClose={() => setExportOpen(false)}
         />
       )}
+
+      {customJsonOpen && <CustomJsonModal onClose={() => setCustomJsonOpen(false)} />}
     </div>
   );
 }

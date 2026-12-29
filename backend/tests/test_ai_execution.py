@@ -79,6 +79,30 @@ def test_citation_verifier_catches_tampered_value():
 
 
 @pytest.mark.asyncio
+async def test_live_llm_error_falls_back_gracefully(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-key-for-error-test")
+
+    async def _boom(*args, **kwargs):
+        raise ValueError("malformed JSON from provider")
+
+    monkeypatch.setattr("app.services.ai_summary._call_live_gemini", _boom)
+
+    scenario, _ = get_scenario_file("crac04-cooling-failure")
+    signal_defs = {s.key: s for s in scenario.signals}
+    ordered = order_events(scenario.events, signal_defs)
+    cursor = datetime(2026, 10, 14, 10, 6, 30, tzinfo=UTC)
+
+    snap = build_point_in_time_snapshot(scenario, ordered.events, cursor)
+    summary = await generate_ai_summary(scenario, snap, exclude_signals=set(), ai_mode="live_llm")
+
+    assert summary.execution.effective_mode == "deterministic_grounded"
+    assert summary.execution.fallback_triggered is True
+    assert summary.execution.fallback_kind == "provider_error"
+    assert "ValueError" in (summary.execution.fallback_reason or "")
+    assert summary.execution.citation_check_passed is True
+
+
+@pytest.mark.asyncio
 async def test_no_future_data_leakage_at_baseline_cursor():
     scenario, _ = get_scenario_file("crac04-cooling-failure")
     signal_defs = {s.key: s for s in scenario.signals}

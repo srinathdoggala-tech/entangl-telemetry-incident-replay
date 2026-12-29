@@ -26,6 +26,11 @@ def build_export_brief(analysis: AnalysisResponse) -> ExportResponse:
         f"- **AI execution mode:** `{exec_info.effective_mode}` "
         f"({exec_info.total_duration_ms:.2f} ms, fallback=`{exec_info.fallback_kind}`, "
         f"citations `{exec_info.citations_verified}/{exec_info.citations_total}`)",
+        f"- **Observability:** {analysis.operational_metrics.reporting_signals}/"
+        f"{analysis.operational_metrics.total_signals} signals "
+        f"({analysis.operational_metrics.observability_pct}%) | "
+        f"**Affected racks:** {analysis.operational_metrics.affected_racks}/"
+        f"{analysis.operational_metrics.total_racks}",
         "",
         "## AI Summary",
         "",
@@ -39,6 +44,15 @@ def build_export_brief(analysis: AnalysisResponse) -> ExportResponse:
 
     if summary.fallback_banner:
         md_lines.extend([f"> **Fallback active:** {summary.fallback_banner}", ""])
+
+    if analysis.causal_chain:
+        md_lines.extend(["## Causal Sequence (What Changed First)", ""])
+        for step in analysis.causal_chain:
+            md_lines.append(
+                f"{step.order}. `{step.ts.strftime('%H:%M:%SZ')}` **{step.label}** "
+                f"(`{step.equipment_id}`) — {step.detail}"
+            )
+        md_lines.append("")
 
     md_lines.extend(["## Verified Evidence", ""])
     for ev in summary.evidence:

@@ -6,10 +6,12 @@ from datetime import datetime
 from typing import NamedTuple
 
 from app.models import (
+    CausalStep,
     EquipmentSnapshot,
     EquipmentStatus,
     Milestone,
     MissingSignalAlert,
+    OperationalMetrics,
     OrderedTelemetryEvent,
     ScenarioFile,
     Severity,
@@ -29,6 +31,8 @@ class SnapshotResult(NamedTuple):
     signal_snapshots: list[SignalSnapshot]
     missing_signal_alerts: list[MissingSignalAlert]
     timeline: list[TimelineEntry]
+    causal_chain: list[CausalStep]
+    operational_metrics: OperationalMetrics
     events_considered: int
     future_events_hidden: int
     visible_events: list[OrderedTelemetryEvent]
@@ -97,6 +101,218 @@ def _format_timeline_entry(
         was_out_of_order=ev.was_out_of_order,
         ingest_lag_ms=ev.ingest_lag_ms,
     )
+
+
+def _compute_operational_metrics(
+    scenario: ScenarioFile,
+    visible: list[OrderedTelemetryEvent],
+    equipment_states: list[EquipmentSnapshot],
+    signal_snapshots: list[SignalSnapshot],
+    cursor_ts: datetime,
+) -> OperationalMetrics:
+    """Quantify early-warning lead time, thermal slope, blast radius, and observability."""
+    total_signals = len(signal_snapshots)
+    reporting_signals = sum(
+        1 for s in signal_snapshots if s.quality not in ("missing", "fault_injected")
+    )
+    obs_pct = int(round((reporting_signals / total_signals) * 100)) if total_signals else 100
+
+    racks = [e for e in equipment_states if e.role == "rack"]
+    affected_racks = sum(1 for r in racks if r.status in ("warning", "fault", "degraded_blind"))
+
+    power_sigs = [s for s in signal_snapshots if s.category == "power"]
+    if not power_sigs:
+        power_status = "none"
+    elif any(s.quality in ("missing", "fault_injected") for s in power_sigs):
+        power_status = "missing"
+    elif any(s.severity != "nominal" for s in power_sigs):
+        power_status = "elevated"
+    else:
+        power_status = "nominal"
+
+    # Focus on rack inlet / thermal signals with numeric readings at cursor.
+    rack_ids = {r.id for r in racks}
+    thermal_candidates = [
+        s
+        for s in signal_snapshots
+        if s.category == "thermal"
+        and s.unit == "°C"
+        and s.latest_value is not None
+        and s.quality not in ("missing", "fault_injected")
+    ]
+    preferred = [s for s in thermal_candidates if s.equipment_id in rack_ids] or thermal_candidates
+    hottest = max(preferred, key=lambda s: s.latest_value or -999.0, default=None)
+
+    slope: float | None = None
+    proj_warn: float | None = None
+    proj_crit: float | None = None
+    breach_status = "nominal"
+
+    if hottest and hottest.latest_value is not None:
+        val = hottest.latest_value
+        warn_lim = hottest.warn_high if hottest.warn_high is not None else 27.0
+        crit_lim = hottest.crit_high if hottest.crit_high is not None else 32.0
+
+        # Compute recent rate-of-rise (°C/min) across valid readings within the last 3 minutes.
+        window_pts = [
+            e
+            for e in visible
+            if e.event_type == "metric"
+            and e.signal_key == hottest.key
+            and e.value is not None
+            and e.quality not in ("missing", "fault_injected")
+            and (cursor_ts - e.event_ts).total_seconds() <= 180.0
+        ]
+        if len(window_pts) >= 2:
+            first_pt = window_pts[0]
+            last_pt = window_pts[-1]
+            dt_min = (last_pt.event_ts - first_pt.event_ts).total_seconds() / 60.0
+            if dt_min > 0:
+                slope = round(((last_pt.value or 0.0) - (first_pt.value or 0.0)) / dt_min, 2)
+
+        if val >= crit_lim:
+            breach_status = "breached_crit"
+        elif val >= warn_lim:
+            breach_status = "breached_warn"
+            if slope is not None and slope >= 0.15:
+                proj_crit = round((crit_lim - val) / slope, 1)
+        elif slope is not None and slope >= 0.15:
+            breach_status = "approaching"
+            proj_warn = round((warn_lim - val) / slope, 1)
+            proj_crit = round((crit_lim - val) / slope, 1)
+
+    # Observed early-warning lead time: earliest non-nominal precursor -> earliest critical breach.
+    first_warn_ts: datetime | None = None
+    first_crit_ts: datetime | None = None
+    for ev in visible:
+        if ev.severity == "warning" and first_warn_ts is None:
+            first_warn_ts = ev.event_ts
+        elif ev.event_type == "state_change" and first_warn_ts is None:
+            msg = (ev.message or "").lower()
+            if any(w in msg for w in ("stuck", "degraded", "restricted", "valve")):
+                first_warn_ts = ev.event_ts
+        if ev.severity == "critical" and first_crit_ts is None:
+            # Prefer equipment trip or critical breach over initial warning.
+            first_crit_ts = ev.event_ts
+
+    lead_time_s: int | None = None
+    if first_warn_ts is not None and first_crit_ts is not None and first_crit_ts > first_warn_ts:
+        lead_time_s = int((first_crit_ts - first_warn_ts).total_seconds())
+
+    return OperationalMetrics(
+        thermal_slope_c_per_min=slope,
+        hottest_signal_key=hottest.key if hottest else None,
+        hottest_signal_label=hottest.label if hottest else None,
+        hottest_temp_c=hottest.latest_value if hottest else None,
+        breach_status=breach_status,
+        projected_warn_eta_min=proj_warn,
+        projected_crit_eta_min=proj_crit,
+        lead_time_before_crit_s=lead_time_s,
+        affected_racks=affected_racks,
+        total_racks=len(racks),
+        observability_pct=obs_pct,
+        reporting_signals=reporting_signals,
+        total_signals=total_signals,
+        power_control_status=power_status,
+    )
+
+
+def _build_causal_chain(
+    visible: list[OrderedTelemetryEvent],
+    signal_defs: dict[str, SignalDefinition],
+) -> list[CausalStep]:
+    """Extract a crisp, chronological sequence answering 'what changed first?'."""
+    picked: list[CausalStep] = []
+    seen_buckets: set[str] = set()
+
+    def add_step(
+        ev: OrderedTelemetryEvent,
+        stage: str,
+        label: str,
+        detail: str,
+    ) -> None:
+        if stage in seen_buckets or len(picked) >= 6:
+            return
+        seen_buckets.add(stage)
+        picked.append(
+            CausalStep(
+                order=len(picked) + 1,
+                ts=ev.event_ts,
+                equipment_id=ev.equipment_id,
+                signal_key=ev.signal_key,
+                event_id=ev.event_id,
+                stage=stage,  # type: ignore[arg-type]
+                label=label,
+                detail=detail,
+                severity=ev.severity,
+            )
+        )
+
+    for ev in visible:
+        msg = (ev.message or "").lower()
+        defn = signal_defs.get(ev.signal_key)
+        short_name = defn.label if defn else ev.signal_key
+
+        if ev.event_type == "state_change" and any(w in msg for w in ("stuck", "valve")):
+            add_step(ev, "precursor", "Precursor: valve stuck", ev.message or short_name)
+        elif ev.event_type == "alarm" and "flow" in msg:
+            add_step(ev, "restriction", "Flow restriction", ev.message or short_name)
+        elif (
+            ev.event_type == "metric"
+            and defn
+            and defn.category == "hydronic"
+            and ev.severity != "nominal"
+        ):
+            add_step(
+                ev,
+                "restriction",
+                "Hydronic drop",
+                f"{short_name} at {_format_value(ev.value, ev.unit)}",
+            )
+        elif ev.event_type == "alarm" and any(w in msg for w in ("trip", "overload")):
+            add_step(ev, "trip", "Equipment trip", ev.message or short_name)
+        elif ev.quality in ("missing", "fault_injected") and ev.event_type == "metric":
+            add_step(
+                ev,
+                "gap",
+                "Telemetry gap",
+                f"{short_name} stopped reporting ({ev.equipment_id})",
+            )
+        elif ev.event_type == "alarm" and any(
+            k in msg for k in ("ashrae a1", "critical", "exceeded")
+        ):
+            if ev.severity == "critical":
+                add_step(ev, "excursion", "ASHRAE A1 breach", ev.message or short_name)
+        elif ev.event_type == "state_change" and any(
+            w in msg for w in ("standby", "cutover", "engaged")
+        ):
+            add_step(ev, "mitigation", "Standby engaged", ev.message or short_name)
+        elif (
+            ev.event_type == "metric"
+            and ev.severity == "warning"
+            and "precursor" not in seen_buckets
+        ):
+            add_step(
+                ev,
+                "precursor",
+                "First warning signal",
+                f"{short_name} at {_format_value(ev.value, ev.unit)}",
+            )
+        elif (
+            ev.event_type == "metric"
+            and ev.severity == "critical"
+            and "excursion" not in seen_buckets
+        ):
+            add_step(
+                ev,
+                "excursion",
+                "Critical threshold",
+                f"{short_name} at {_format_value(ev.value, ev.unit)}",
+            )
+
+    # Re-sort strictly by event timestamp and assign sequential order numbers.
+    picked.sort(key=lambda s: (s.ts, s.order))
+    return [s.model_copy(update={"order": i + 1}) for i, s in enumerate(picked)]
 
 
 def build_point_in_time_snapshot(
@@ -367,6 +583,15 @@ def build_point_in_time_snapshot(
 
     timeline.reverse()  # newest first for active incident triage
 
+    causal_chain = _build_causal_chain(visible, signal_defs)
+    metrics = _compute_operational_metrics(
+        scenario=scenario,
+        visible=visible,
+        equipment_states=equipment_states,
+        signal_snapshots=signal_snapshots,
+        cursor_ts=cursor_ts,
+    )
+
     return SnapshotResult(
         cursor_ts=cursor_ts,
         overall_status=overall_status,
@@ -377,6 +602,8 @@ def build_point_in_time_snapshot(
         signal_snapshots=signal_snapshots,
         missing_signal_alerts=missing_alerts,
         timeline=timeline,
+        causal_chain=causal_chain,
+        operational_metrics=metrics,
         events_considered=len(visible),
         future_events_hidden=future_hidden,
         visible_events=visible,

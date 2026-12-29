@@ -59,4 +59,23 @@ export const api = {
       },
     );
   },
+
+  getCustomTemplate(): Promise<Record<string, unknown>> {
+    return fetchJson<Record<string, unknown>>("/api/scenarios/template");
+  },
+
+  analyzeCustomScenario(
+    scenarioJson: Record<string, unknown>,
+    opts?: { ai_mode?: AnalyzeRequest["ai_mode"]; timeout_ms?: number },
+  ): Promise<AnalysisResponse> {
+    return fetchJson<AnalysisResponse>("/api/scenarios/analyze-custom", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        scenario: scenarioJson,
+        ai_mode: opts?.ai_mode ?? "deterministic",
+        timeout_ms: opts?.timeout_ms ?? 800,
+      }),
+    });
+  },
 };

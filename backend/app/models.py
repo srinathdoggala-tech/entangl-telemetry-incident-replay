@@ -342,7 +342,65 @@ class AiSummaryResult(BaseModel):
     execution: ExecutionTelemetry
 
 
+class CausalStep(BaseModel):
+    order: int
+    ts: datetime
+    equipment_id: str
+    signal_key: str
+    event_id: str
+    stage: Literal[
+        "precursor",
+        "restriction",
+        "trip",
+        "gap",
+        "excursion",
+        "mitigation",
+        "nominal",
+    ]
+    label: str
+    detail: str
+    severity: Severity
+
+
+class OperationalMetrics(BaseModel):
+    thermal_slope_c_per_min: float | None = None
+    hottest_signal_key: str | None = None
+    hottest_signal_label: str | None = None
+    hottest_temp_c: float | None = None
+    breach_status: Literal["nominal", "approaching", "breached_warn", "breached_crit"] = "nominal"
+    projected_warn_eta_min: float | None = None
+    projected_crit_eta_min: float | None = None
+    lead_time_before_crit_s: int | None = None
+    affected_racks: int = 0
+    total_racks: int = 0
+    observability_pct: int = 100
+    reporting_signals: int = 0
+    total_signals: int = 0
+    power_control_status: Literal["nominal", "elevated", "missing", "none"] = "none"
+
+
+class FallbackComparison(BaseModel):
+    baseline_confidence_score: int
+    baseline_confidence: ConfidenceLevel
+    baseline_fallback_kind: FallbackKind
+    baseline_reporting_signals: int
+    current_confidence_score: int
+    current_confidence: ConfidenceLevel
+    current_fallback_kind: FallbackKind
+    current_reporting_signals: int
+    confidence_delta: int
+    note: str
+
+
 class AnalyzeRequest(BaseModel):
+    cursor_ts: datetime | None = None
+    exclude_signals: list[str] = Field(default_factory=list)
+    ai_mode: AiMode = "deterministic"
+    timeout_ms: int = Field(default=800, ge=50, le=5000)
+
+
+class CustomAnalyzeRequest(BaseModel):
+    scenario: ScenarioFile
     cursor_ts: datetime | None = None
     exclude_signals: list[str] = Field(default_factory=list)
     ai_mode: AiMode = "deterministic"
@@ -364,6 +422,9 @@ class AnalysisResponse(BaseModel):
     signal_snapshots: list[SignalSnapshot]
     missing_signal_alerts: list[MissingSignalAlert]
     timeline: list[TimelineEntry]
+    causal_chain: list[CausalStep] = Field(default_factory=list)
+    operational_metrics: OperationalMetrics
+    fallback_comparison: FallbackComparison | None = None
     ordering_audit: OrderingAudit
     ai_summary: AiSummaryResult
     events_considered: int
