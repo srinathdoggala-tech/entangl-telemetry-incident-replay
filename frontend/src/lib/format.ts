@@ -32,25 +32,29 @@ export function severityClasses(severity: Severity): {
   badge: string;
   dot: string;
   text: string;
+  hex: string;
 } {
   switch (severity) {
     case "critical":
       return {
-        badge: "bg-red-50 text-crimson border-red-200",
-        dot: "bg-crimson",
-        text: "text-crimson",
+        badge: "text-crit",
+        dot: "bg-crit",
+        text: "text-crit",
+        hex: "#D1242F",
       };
     case "warning":
       return {
-        badge: "bg-amber-50 text-ochre border-amber-200",
-        dot: "bg-ochre",
-        text: "text-ochre",
+        badge: "text-warn",
+        dot: "bg-warn",
+        text: "text-warn",
+        hex: "#B85D00",
       };
     default:
       return {
-        badge: "bg-emerald-50 text-coolant border-emerald-200",
-        dot: "bg-coolant",
-        text: "text-coolant",
+        badge: "text-ok",
+        dot: "bg-ok",
+        text: "text-ok",
+        hex: "#0A7B5C",
       };
   }
 }
@@ -59,65 +63,35 @@ export function equipmentStatusMeta(status: EquipmentStatus): {
   label: string;
   stroke: string;
   fill: string;
-  badge: string;
+  text: string;
 } {
   switch (status) {
     case "fault":
-      return {
-        label: "FAULT",
-        stroke: "#C81E1E",
-        fill: "#FEF2F2",
-        badge: "bg-red-50 text-crimson border-red-200",
-      };
+      return { label: "FAULT", stroke: "#D1242F", fill: "#FFFFFF", text: "#D1242F" };
     case "warning":
-      return {
-        label: "WARNING",
-        stroke: "#B45309",
-        fill: "#FFFBEB",
-        badge: "bg-amber-50 text-ochre border-amber-200",
-      };
+      return { label: "WARN", stroke: "#B85D00", fill: "#FFFFFF", text: "#B85D00" };
     case "degraded_blind":
-      return {
-        label: "NO SIGNAL",
-        stroke: "#6D28D9",
-        fill: "#F5F3FF",
-        badge: "bg-violet-50 text-gap border-violet-200",
-      };
+      return { label: "BLIND", stroke: "#6338E5", fill: "#FFFFFF", text: "#6338E5" };
     case "compensating":
-      return {
-        label: "COMPENSATING",
-        stroke: "#B45309",
-        fill: "#FFFDF5",
-        badge: "bg-amber-50 text-ochre border-amber-200",
-      };
+      return { label: "LOAD+", stroke: "#B85D00", fill: "#FFFFFF", text: "#B85D00" };
     case "standby_active":
-      return {
-        label: "ACTIVE",
-        stroke: "#0B5FFF",
-        fill: "#EFF6FF",
-        badge: "bg-blue-50 text-cobalt border-blue-200",
-      };
+      return { label: "ACTIVE", stroke: "#0052FF", fill: "#F6F9FF", text: "#0052FF" };
     default:
-      return {
-        label: "NOMINAL",
-        stroke: "#0E7C66",
-        fill: "#FFFFFF",
-        badge: "bg-emerald-50 text-coolant border-emerald-200",
-      };
+      return { label: "OK", stroke: "#0A7B5C", fill: "#FFFFFF", text: "#0A7B5C" };
   }
 }
 
-export function qualityLabel(quality: SignalQuality): { text: string; className: string } {
+export function qualityLabel(quality: SignalQuality): { text: string; className: string; dot: string } {
   switch (quality) {
     case "missing":
-      return { text: "missing", className: "bg-violet-50 text-gap border-violet-200" };
+      return { text: "missing", className: "text-gap font-medium", dot: "bg-gap" };
     case "fault_injected":
-      return { text: "injected gap", className: "bg-violet-100 text-gap border-violet-300" };
+      return { text: "injected gap", className: "text-gap font-medium", dot: "bg-gap" };
     case "out_of_order":
-      return { text: "reordered", className: "bg-blue-50 text-cobalt border-blue-200" };
+      return { text: "reordered", className: "text-cobalt font-medium", dot: "bg-cobalt" };
     case "stale":
-      return { text: "stale", className: "bg-amber-50 text-ochre border-amber-200" };
+      return { text: "stale", className: "text-warn font-medium", dot: "bg-warn" };
     default:
-      return { text: "good", className: "bg-emerald-50 text-coolant border-emerald-200" };
+      return { text: "good", className: "text-muted", dot: "bg-ok" };
   }
 }
