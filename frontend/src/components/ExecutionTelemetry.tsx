@@ -5,17 +5,17 @@ interface ExecutionTelemetryProps {
   execution: ExecutionTelemetryType;
 }
 
-function stepColor(status: ToolStepTrace["status"]): string {
+function statusTextColor(status: ToolStepTrace["status"]): string {
   switch (status) {
     case "timeout":
-      return "bg-red-50 text-crimson border-red-200";
+      return "text-crit";
     case "fallback":
     case "degraded":
-      return "bg-violet-50 text-gap border-violet-200";
+      return "text-gap";
     case "skipped":
-      return "bg-canvas text-steel border-hairline";
+      return "text-muted";
     default:
-      return "bg-emerald-50 text-coolant border-emerald-200";
+      return "text-ok";
   }
 }
 
@@ -23,68 +23,55 @@ export function ExecutionTelemetry({ execution }: ExecutionTelemetryProps) {
   const [expanded, setExpanded] = useState(false);
 
   return (
-    <section className="panel overflow-hidden" aria-label="AI tool execution telemetry">
+    <div className="px-5 py-3.5" aria-label="AI tool execution telemetry">
       <button
         type="button"
         onClick={() => setExpanded((v) => !v)}
-        className="flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left hover:bg-canvas/70"
+        className="flex w-full items-baseline justify-between gap-2 text-left group"
       >
         <div>
-          <div className="text-xs font-semibold text-ink">AI execution telemetry</div>
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-[10px] text-steel tabular">
-            <span>mode: {execution.effective_mode}</span>
-            <span>{execution.total_duration_ms.toFixed(1)} ms / {execution.timeout_budget_ms} ms budget</span>
-            <span>
-              fallback:{" "}
-              <strong className={execution.fallback_triggered ? "text-gap" : "text-coolant"}>
-                {execution.fallback_kind}
-              </strong>
+          <span className="text-[12.5px] font-semibold text-graphite">Execution trace</span>
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 font-mono text-[10.5px] text-muted tabular">
+            <span>{execution.total_duration_ms.toFixed(1)} / {execution.timeout_budget_ms} ms</span>
+            <span className={execution.fallback_triggered ? "font-medium text-gap" : "text-ok"}>
+              {execution.fallback_kind}
             </span>
           </div>
         </div>
-        <span className="shrink-0 font-mono text-[11px] text-cobalt">
+        <span className="shrink-0 font-mono text-[10.5px] text-cobalt group-hover:underline">
           {expanded ? "Hide trace" : "Inspect trace"}
         </span>
       </button>
 
       {expanded && (
-        <div className="space-y-2 border-t border-hairline bg-[#FAFBFD] px-4 py-3">
+        <div className="mt-3 space-y-2 border-t border-lineSoft pt-3">
           {execution.fallback_reason && (
-            <p className="rounded border border-violet-200 bg-violet-50/60 px-2.5 py-1.5 text-[11px] text-ink">
-              <strong className="font-semibold text-gap">Fallback reason:</strong>{" "}
+            <p className="border-l-2 border-gap pl-2.5 text-[11px] leading-snug text-ink2">
               {execution.fallback_reason}
             </p>
           )}
-          <div className="space-y-1.5">
+          <div className="divide-y divide-lineSoft font-mono text-[10.5px]">
             {execution.steps.map((s) => (
-              <div
-                key={s.step}
-                className="flex flex-wrap items-center justify-between gap-2 rounded border border-hairline bg-white px-2.5 py-1.5 text-[11px]"
-              >
-                <div className="flex items-center gap-2">
-                  <span
-                    className={`rounded border px-1.5 py-0 font-mono text-[10px] font-semibold uppercase ${stepColor(s.status)}`}
-                  >
+              <div key={s.step} className="flex items-baseline justify-between gap-3 py-1.5">
+                <div className="min-w-0">
+                  <span className={`mr-2 font-semibold uppercase ${statusTextColor(s.status)}`}>
                     {s.status}
                   </span>
-                  <span className="font-mono font-medium text-ink">{s.step}</span>
+                  <span className="text-graphite">{s.step}</span>
+                  <div className="mt-0.5 truncate font-sans text-[10.5px] text-muted">
+                    {s.detail}
+                  </div>
                 </div>
-                <div className="flex items-center gap-3 text-steel">
-                  <span className="hidden sm:inline">{s.detail}</span>
-                  <span className="font-mono text-[10px] text-ink tabular">
-                    {s.duration_ms.toFixed(2)} ms
-                  </span>
-                </div>
+                <span className="shrink-0 text-graphite tabular">{s.duration_ms.toFixed(2)} ms</span>
               </div>
             ))}
           </div>
-          <div className="flex flex-wrap justify-between gap-2 pt-1 font-mono text-[10px] text-steel">
-            <span>provider: {execution.provider}</span>
-            <span>snapshot hash: {execution.snapshot_hash}</span>
-            <span>simulated_data: {String(execution.simulated_data)}</span>
+          <div className="flex flex-wrap justify-between gap-2 pt-1 font-mono text-[9.5px] text-muted">
+            <span>{execution.provider}</span>
+            <span>hash {execution.snapshot_hash}</span>
           </div>
         </div>
       )}
-    </section>
+    </div>
   );
 }

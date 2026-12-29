@@ -36,41 +36,41 @@ export function ExportModal({ data, loading, onClose }: ExportModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-graphite/50 p-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-label="Export incident handoff brief"
       onClick={onClose}
     >
       <div
-        className="panel flex max-h-[85vh] w-full max-w-3xl flex-col overflow-hidden shadow-xl"
+        className="flex max-h-[86vh] w-full max-w-3xl flex-col overflow-hidden border border-line bg-surface shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="panel-header flex items-center justify-between gap-2 px-4 py-3">
+        <div className="flex items-center justify-between gap-2 border-b border-line px-5 py-3.5">
           <div>
-            <h2 className="text-sm font-semibold text-ink">Shift-handoff incident brief</h2>
-            <p className="text-[11px] text-steel">
-              Includes simulated-data label, verified citations, execution telemetry, and safe next check.
+            <h2 className="text-[14px] font-semibold text-graphite">Shift-handoff incident brief</h2>
+            <p className="text-[11.5px] text-muted">
+              Includes simulated-data disclosure, causal chain, verified evidence, and safe next check.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded border border-hairline px-2.5 py-1 text-xs text-steel hover:bg-canvas hover:text-ink"
+            className="rounded-sm px-2.5 py-1 text-[12px] text-muted hover:bg-paper hover:text-graphite"
           >
             Close
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline bg-canvas px-4 py-2">
-          <div className="flex gap-1">
+        <div className="flex items-center justify-between gap-2 border-b border-line bg-paper px-5 py-2">
+          <div className="flex gap-5">
             {(["markdown", "json"] as const).map((fmt) => (
               <button
                 key={fmt}
                 type="button"
                 onClick={() => setFormat(fmt)}
-                className={`rounded px-2.5 py-1 text-xs font-medium uppercase ${
-                  format === fmt ? "bg-ink text-white" : "text-steel hover:bg-white hover:text-ink"
+                className={`border-b-2 py-1 text-[11.5px] font-medium uppercase ${
+                  format === fmt ? "border-graphite text-graphite" : "border-transparent text-muted hover:text-graphite"
                 }`}
               >
                 {fmt}
@@ -82,7 +82,7 @@ export function ExportModal({ data, loading, onClose }: ExportModalProps) {
               type="button"
               disabled={!data}
               onClick={() => void handleCopy()}
-              className="rounded border border-hairline bg-white px-3 py-1 text-xs font-medium text-ink hover:bg-canvas disabled:opacity-50"
+              className="rounded-sm border border-line bg-surface px-3 py-1 text-[11.5px] font-medium text-graphite hover:border-graphite disabled:opacity-40"
             >
               {copied ? "Copied" : "Copy"}
             </button>
@@ -97,18 +97,18 @@ export function ExportModal({ data, loading, onClose }: ExportModalProps) {
                   format === "markdown" ? "text/markdown" : "application/json",
                 );
               }}
-              className="rounded bg-cobalt px-3 py-1 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+              className="rounded-sm bg-graphite px-3 py-1 text-[11.5px] font-medium text-white hover:bg-cobalt disabled:opacity-40"
             >
               Download .{format === "markdown" ? "md" : "json"}
             </button>
           </div>
         </div>
 
-        <div className="flex-1 overflow-auto bg-[#FAFBFD] p-4">
+        <div className="flex-1 overflow-auto bg-dossier p-5">
           {loading || !data ? (
-            <div className="py-12 text-center text-xs text-steel">Generating brief...</div>
+            <div className="py-12 text-center text-[12px] text-muted">Generating brief...</div>
           ) : (
-            <pre className="whitespace-pre-wrap font-mono text-[11px] leading-relaxed text-ink">
+            <pre className="whitespace-pre-wrap font-mono text-[11px] leading-relaxed text-graphite">
               {text}
             </pre>
           )}

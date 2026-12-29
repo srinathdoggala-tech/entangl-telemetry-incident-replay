@@ -9,15 +9,10 @@ interface AiSummaryPanelProps {
   highlightedEventId: string | null;
 }
 
-function confidenceBadge(conf: AiSummaryResult["confidence"]): string {
-  switch (conf) {
-    case "high":
-      return "bg-emerald-50 text-coolant border-emerald-200";
-    case "medium":
-      return "bg-amber-50 text-ochre border-amber-200";
-    default:
-      return "bg-violet-50 text-gap border-violet-200";
-  }
+function confColor(conf: AiSummaryResult["confidence"]): string {
+  if (conf === "high") return "text-ok";
+  if (conf === "medium") return "text-warn";
+  return "text-gap";
 }
 
 export function AiSummaryPanel({
@@ -27,7 +22,7 @@ export function AiSummaryPanel({
 }: AiSummaryPanelProps) {
   const byId = new Map(summary.evidence.map((e) => [e.id, e]));
 
-  // Replace [E1], [E2]... inline citations with interactive jump buttons.
+  // Render inline citations as crisp journal-style superscript links.
   const renderWithCitations = (text: string): ReactNode[] => {
     const parts = text.split(/(\[E\d+\])/g);
     return parts.map((part, idx) => {
@@ -42,10 +37,10 @@ export function AiSummaryPanel({
           type="button"
           title={`Jump to ${formatUtcTime(item.ts)} — ${item.label}`}
           onClick={() => onJumpToEvidence(item)}
-          className={`mx-0.5 inline-flex items-center rounded border px-1 py-0 font-mono text-[11px] font-semibold align-baseline transition-colors ${
+          className={`mx-0.5 inline-flex items-center px-1 py-0 align-baseline font-mono text-[10.5px] font-semibold underline decoration-cobalt/40 underline-offset-2 transition-colors ${
             active
-              ? "border-cobalt bg-cobalt text-white"
-              : "border-blue-200 bg-blue-50 text-cobalt hover:border-cobalt hover:bg-blue-100"
+              ? "bg-cobalt text-white no-underline"
+              : "text-cobalt hover:bg-cobalt/10 hover:no-underline"
           }`}
         >
           {match[1]}
@@ -57,195 +52,172 @@ export function AiSummaryPanel({
   const check = summary.safe_next_check;
 
   return (
-    <div className="space-y-4">
-      <section className="panel overflow-hidden" aria-label="AI-generated incident summary">
-        <div className="panel-header flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
-          <div>
-            <h2 className="text-sm font-semibold text-ink">AI-generated summary</h2>
-            <p className="text-[11px] text-steel">
-              Built from simulated data; every claim cites ordered telemetry events.
-            </p>
+    <aside className="flex h-full flex-col divide-y divide-line bg-dossier" aria-label="AI-generated incident summary">
+      {/* Section 1: Diagnosis */}
+      <div className="px-5 py-4">
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-graphite">
+            Analyst summary
+          </h2>
+          <span className={`font-mono text-[11px] font-medium ${confColor(summary.confidence)} tabular`}>
+            {summary.confidence} · {summary.confidence_score}%
+          </span>
+        </div>
+        <p className="mt-0.5 text-[11px] text-muted">
+          Synthesized from simulated data · every figure cites source JSON
+        </p>
+
+        {/* Quiet 3px left-accent fallback callout (no pastel box!) */}
+        {summary.fallback_banner && (
+          <div
+            role="status"
+            className="mt-3 border-l-[3px] border-gap bg-surface py-2 pl-3 pr-2.5 text-[12px] leading-snug text-ink2"
+          >
+            <div className="font-mono text-[10px] font-semibold text-gap">Fallback active</div>
+            <p className="mt-0.5">{summary.fallback_banner}</p>
           </div>
-          <div className="flex items-center gap-1.5">
-            <span
-              className={`rounded border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${confidenceBadge(summary.confidence)}`}
-            >
-              {summary.confidence} · {summary.confidence_score}%
-            </span>
-          </div>
+        )}
+
+        <h3 className="mt-3.5 text-[15px] font-semibold leading-snug tracking-[-0.015em] text-graphite">
+          {summary.headline}
+        </h3>
+        <p className="mt-2 text-[13px] leading-[1.58] text-ink2">
+          {renderWithCitations(summary.narrative)}
+        </p>
+
+        <div className="mt-3.5 border-l-2 border-line pl-3">
+          <div className="text-[10.5px] font-medium text-muted">Root-cause hypothesis</div>
+          <p className="mt-0.5 text-[12px] leading-relaxed text-graphite">
+            {summary.root_cause_hypothesis}
+          </p>
         </div>
 
-        <div className="space-y-3 p-4">
-          {/* Missing-signal or provider-timeout fallback notice */}
-          {summary.fallback_banner && (
-            <div
-              role="status"
-              className="rounded border border-violet-200 bg-violet-50 px-3 py-2 text-xs leading-relaxed text-gap"
-            >
-              <span className="font-mono text-[10px] font-semibold uppercase tracking-wide">
-                Fallback active
+        {summary.affected_equipment.length > 0 && (
+          <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px]">
+            <span className="text-muted">Affected</span>
+            {summary.affected_equipment.map((eq) => (
+              <span key={eq} className="font-mono font-medium text-graphite">
+                {eq}
               </span>
-              <p className="mt-0.5 text-ink">{summary.fallback_banner}</p>
-            </div>
-          )}
-
-          <div>
-            <h3 className="text-sm font-semibold leading-snug text-ink">{summary.headline}</h3>
-            <p className="mt-1.5 text-[13px] leading-relaxed text-slate-700">
-              {renderWithCitations(summary.narrative)}
-            </p>
+            ))}
           </div>
+        )}
+      </div>
 
-          <div className="rounded border border-hairline bg-canvas px-3 py-2">
-            <div className="text-[11px] font-medium text-steel">Root-cause hypothesis</div>
-            <p className="mt-0.5 text-xs leading-relaxed text-ink">
-              {summary.root_cause_hypothesis}
-            </p>
-          </div>
+      {/* Section 2: Hairline evidence ledger */}
+      <div className="px-5 py-4">
+        <div className="mb-2.5 flex items-baseline justify-between">
+          <h3 className="text-[12.5px] font-semibold text-graphite">Verified evidence</h3>
+          <span className="font-mono text-[10.5px] text-ok tabular">
+            {summary.execution.citations_verified}/{summary.execution.citations_total} verified
+          </span>
+        </div>
 
-          {/* Affected equipment chips */}
-          {summary.affected_equipment.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-medium text-steel">Affected:</span>
-              {summary.affected_equipment.map((eq) => (
-                <span
-                  key={eq}
-                  className="rounded border border-hairline bg-white px-1.5 py-0.5 font-mono text-[11px] font-medium text-ink"
+        <ul className="divide-y divide-lineSoft border-t border-b border-lineSoft">
+          {summary.evidence.map((item) => {
+            const active = highlightedEventId === item.event_id;
+            const isDiscrete = item.event_type !== "metric";
+            const valTxt = isDiscrete
+              ? item.event_type.replace("_", " ")
+              : item.value === null
+                ? "MISSING"
+                : formatValue(item.value, item.unit);
+            const valColor = isDiscrete
+              ? item.severity === "critical"
+                ? "text-crit"
+                : item.severity === "warning"
+                  ? "text-warn"
+                  : "text-muted"
+              : item.value === null
+                ? "text-gap"
+                : item.severity === "critical"
+                  ? "text-crit"
+                  : item.severity === "warning"
+                    ? "text-warn"
+                    : "text-ok";
+            return (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  onClick={() => onJumpToEvidence(item)}
+                  className={`flex w-full items-start gap-2.5 py-2 text-left transition-colors ${
+                    active ? "bg-cobalt/5 -mx-2 px-2" : "hover:bg-surface/80"
+                  }`}
                 >
-                  {eq}
-                </span>
-              ))}
-            </div>
-          )}
-
-          {/* Evidence list */}
-          <div className="border-t border-hairline pt-3">
-            <div className="mb-2 flex items-center justify-between">
-              <h4 className="text-xs font-semibold text-ink">Verified evidence citations</h4>
-              <span className="font-mono text-[10px] text-coolant">
-                {summary.execution.citations_verified}/{summary.execution.citations_total} verified
-              </span>
-            </div>
-            <ul className="space-y-1.5">
-              {summary.evidence.map((item) => {
-                const active = highlightedEventId === item.event_id;
-                const isDiscrete = item.event_type !== "metric";
-                const valTxt = isDiscrete
-                  ? item.event_type.replace("_", " ").toUpperCase()
-                  : item.value === null
-                    ? "MISSING"
-                    : formatValue(item.value, item.unit);
-                const valColor = isDiscrete
-                  ? item.severity === "critical"
-                    ? "text-crimson"
-                    : item.severity === "warning"
-                      ? "text-ochre"
-                      : "text-steel"
-                  : item.value === null
-                    ? "text-gap"
-                    : item.severity === "critical"
-                      ? "text-crimson"
-                      : item.severity === "warning"
-                        ? "text-ochre"
-                        : "text-coolant";
-                return (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      onClick={() => onJumpToEvidence(item)}
-                      className={`flex w-full items-start gap-2 rounded border px-2.5 py-1.5 text-left transition-colors ${
-                        active
-                          ? "border-cobalt bg-blue-50/70"
-                          : "border-hairline bg-white hover:border-slate-400 hover:bg-canvas"
-                      }`}
-                    >
-                      <span className="mt-0.5 shrink-0 rounded bg-blue-50 px-1 font-mono text-[10px] font-semibold text-cobalt">
-                        {item.id}
+                  <span className={`mt-0.5 shrink-0 font-mono text-[10.5px] font-semibold ${active ? "text-cobalt" : "text-muted"}`}>
+                    {item.id}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="truncate text-[12px] font-medium text-graphite">
+                        {item.label}
                       </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-baseline justify-between gap-1">
-                          <span className="truncate text-xs font-medium text-ink">
-                            {item.label}
-                          </span>
-                          <span className={`font-mono text-xs font-semibold tabular ${valColor}`}>
-                            {valTxt}
-                          </span>
-                        </div>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[10px] text-steel">
-                          <span className="font-mono tabular">{formatUtcTime(item.ts)}</span>
-                          <span className="font-mono">{item.equipment_id}</span>
-                          <span className="truncate">{item.threshold_note}</span>
-                        </div>
-                      </div>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        </div>
-      </section>
+                      <span className={`shrink-0 font-mono text-[11px] font-semibold tabular ${valColor}`}>
+                        {valTxt}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 truncate font-mono text-[10px] text-muted tabular">
+                      {formatUtcTime(item.ts)} · {item.equipment_id} · {item.threshold_note}
+                    </div>
+                  </div>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
 
-      {/* Safe recommended next check */}
-      <section className="panel overflow-hidden" aria-label="Safe recommended next check">
-        <div className="panel-header flex flex-wrap items-center justify-between gap-2 bg-emerald-50/40 px-4 py-2.5">
-          <h2 className="text-sm font-semibold text-ink">Safe recommended next check</h2>
-          <span className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-coolant">
+      {/* Section 3: Safe recommended next check */}
+      <div className="px-5 py-4" aria-label="Safe recommended next check">
+        <div className="flex items-baseline justify-between gap-2">
+          <h3 className="text-[12.5px] font-semibold text-graphite">Safe next check</h3>
+          <span className="font-mono text-[10px] font-semibold text-ok">
             {check.safety_classification}
           </span>
         </div>
 
-        <div className="space-y-2.5 p-4 text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-[13px] font-semibold text-ink">{check.title}</h3>
-            {check.requires_onsite && (
-              <span className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-ochre">
-                Onsite visual check
-              </span>
-            )}
+        <p className="mt-1.5 text-[13px] font-semibold leading-snug text-graphite">
+          {check.title}
+          {check.requires_onsite && (
+            <span className="ml-2 font-mono text-[10px] font-normal text-warn">
+              (onsite visual)
+            </span>
+          )}
+        </p>
+
+        <ol className="mt-2.5 space-y-1.5 text-[12px] leading-relaxed text-ink2">
+          {check.steps.map((step, i) => (
+            <li key={i} className="flex gap-2">
+              <span className="shrink-0 font-mono text-[11px] text-muted tabular">{i + 1}.</span>
+              <span>{step}</span>
+            </li>
+          ))}
+        </ol>
+
+        <div className="mt-3 space-y-2 border-t border-lineSoft pt-3 text-[11.5px] leading-snug">
+          <div className="border-l-2 border-crit pl-2.5">
+            <span className="font-semibold text-crit">Do not: </span>
+            <span className="text-ink2">{check.do_not_do.replace(/^Do NOT /i, "Do not ")}</span>
           </div>
-
-          <ol className="list-decimal space-y-1.5 pl-4 text-slate-700">
-            {check.steps.map((step, i) => (
-              <li key={i} className="leading-relaxed">
-                {step}
-              </li>
-            ))}
-          </ol>
-
-          <div className="flex flex-wrap gap-1 pt-0.5">
-            {check.target_points.map((pt) => (
-              <span
-                key={pt}
-                className="rounded border border-hairline bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-steel"
-              >
-                {pt}
-              </span>
-            ))}
+          <div className="border-l-2 border-ok pl-2.5">
+            <span className="font-semibold text-ok">Expected healthy: </span>
+            <span className="text-ink2">{check.expected_healthy}</span>
           </div>
-
-          <div className="grid gap-2 border-t border-hairline pt-2.5 sm:grid-cols-2">
-            <div>
-              <div className="text-[10px] font-semibold text-coolant">Expected healthy</div>
-              <p className="mt-0.5 text-[11px] leading-snug text-slate-700">
-                {check.expected_healthy}
-              </p>
-            </div>
-            <div>
-              <div className="text-[10px] font-semibold text-crimson">Do not do</div>
-              <p className="mt-0.5 text-[11px] leading-snug text-slate-700">{check.do_not_do}</p>
-            </div>
-          </div>
-
-          <div className="rounded border border-amber-200 bg-amber-50/70 px-2.5 py-1.5 text-[11px] leading-snug text-ink">
-            <span className="font-semibold text-ochre">Escalation trigger: </span>
-            {check.escalation_trigger}
+          <div className="border-l-2 border-warn pl-2.5">
+            <span className="font-semibold text-warn">Escalate if: </span>
+            <span className="text-ink2">{check.escalation_trigger}</span>
           </div>
         </div>
-      </section>
 
-      {/* AI tool execution telemetry strip */}
+        <div className="mt-2.5 flex flex-wrap gap-x-2.5 gap-y-1 font-mono text-[10px] text-muted">
+          {check.target_points.map((pt) => (
+            <span key={pt}>{pt}</span>
+          ))}
+        </div>
+      </div>
+
+      {/* Section 4: AI execution telemetry */}
       <ExecutionTelemetry execution={summary.execution} />
-    </div>
+    </aside>
   );
 }

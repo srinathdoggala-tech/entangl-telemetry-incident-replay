@@ -52,37 +52,36 @@ export function CustomJsonModal({ onClose }: CustomJsonModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-graphite/50 p-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-label="Replay custom telemetry JSON"
       onClick={onClose}
     >
       <div
-        className="panel flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden shadow-xl"
+        className="flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden border border-line bg-surface shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="panel-header flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-3.5">
           <div>
-            <h2 className="text-sm font-semibold text-ink">Analyze custom telemetry JSON</h2>
-            <p className="text-[11px] text-steel">
-              Upload or edit any scenario JSON (arbitrary equipment IDs, signals, thresholds) — runs statelessly via{" "}
-              <code className="font-mono text-ink">POST /api/scenarios/analyze-custom</code>.
+            <h2 className="text-[14px] font-semibold text-graphite">Analyze custom telemetry JSON</h2>
+            <p className="text-[11.5px] text-muted">
+              Runs statelessly through <code className="font-mono text-graphite">POST /api/scenarios/analyze-custom</code> with arbitrary equipment and signals.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded border border-hairline px-2.5 py-1 text-xs text-steel hover:bg-canvas hover:text-ink"
+            className="rounded-sm px-2.5 py-1 text-[12px] text-muted hover:bg-paper hover:text-graphite"
           >
             Close
           </button>
         </div>
 
-        <div className="grid flex-1 gap-0 overflow-hidden md:grid-cols-2 md:divide-x md:divide-hairline">
+        <div className="grid flex-1 overflow-hidden md:grid-cols-2 md:divide-x md:divide-line">
           <div className="flex flex-col overflow-hidden">
-            <div className="flex items-center justify-between gap-2 border-b border-hairline bg-canvas px-3 py-2 text-[11px]">
-              <label className="cursor-pointer rounded border border-hairline bg-white px-2.5 py-1 font-medium text-ink hover:bg-slate-50">
+            <div className="flex items-center justify-between gap-2 border-b border-line bg-paper px-4 py-2 text-[11.5px]">
+              <label className="cursor-pointer font-medium text-ink2 hover:text-graphite hover:underline">
                 Load .json file
                 <input
                   type="file"
@@ -95,7 +94,7 @@ export function CustomJsonModal({ onClose }: CustomJsonModalProps) {
                 type="button"
                 disabled={busy || !rawText.trim()}
                 onClick={() => void handleAnalyze()}
-                className="rounded bg-cobalt px-3 py-1 font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                className="rounded-sm bg-graphite px-3 py-1 text-[11.5px] font-medium text-white hover:bg-cobalt disabled:opacity-40"
               >
                 {busy ? "Analyzing..." : "Run replay analysis"}
               </button>
@@ -105,84 +104,76 @@ export function CustomJsonModal({ onClose }: CustomJsonModalProps) {
               value={rawText}
               onChange={(e) => setRawText(e.target.value)}
               spellCheck={false}
-              className="min-h-[260px] flex-1 resize-none bg-[#FAFBFD] p-3 font-mono text-[11px] leading-relaxed text-ink focus:outline-none"
+              className="min-h-[260px] flex-1 resize-none bg-dossier p-4 font-mono text-[11px] leading-relaxed text-graphite focus:outline-none"
             />
           </div>
 
-          <div className="overflow-auto bg-white p-4 text-xs">
+          <div className="overflow-auto bg-surface p-5 text-[12px]">
             {error && (
-              <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-crimson">
+              <div className="border-l-2 border-crit pl-3 text-crit">
                 <div className="font-semibold">Validation error</div>
-                <p className="mt-0.5 break-words">{error}</p>
+                <p className="mt-0.5 break-words text-ink2">{error}</p>
               </div>
             )}
 
             {!error && !result && (
-              <div className="py-12 text-center text-steel">
-                Edit the preloaded template or choose a local <code className="font-mono">.json</code> file, then click{" "}
-                <strong className="text-ink">Run replay analysis</strong>.
+              <div className="py-12 text-center text-muted">
+                Edit the template or load a local <code className="font-mono">.json</code> file, then run replay analysis.
               </div>
             )}
 
             {result && (
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span
-                    className={`rounded border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${severityClasses(result.overall_status).badge}`}
-                  >
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-lineSoft pb-2.5">
+                  <span className={`font-mono text-[11px] font-semibold uppercase ${severityClasses(result.overall_status).text}`}>
                     {result.status_label}
                   </span>
-                  <span className="font-mono text-[10px] text-steel">
-                    {formatUtcTime(result.cursor_ts)} · {result.ai_summary.confidence.toUpperCase()} ({result.ai_summary.confidence_score}%)
+                  <span className="font-mono text-[10.5px] text-muted tabular">
+                    {formatUtcTime(result.cursor_ts)} · {result.ai_summary.confidence} ({result.ai_summary.confidence_score}%)
                   </span>
                 </div>
 
                 <div>
-                  <h3 className="text-sm font-semibold text-ink">{result.ai_summary.headline}</h3>
-                  <p className="mt-1 leading-relaxed text-slate-700">{result.ai_summary.narrative}</p>
+                  <h3 className="text-[14px] font-semibold text-graphite">{result.ai_summary.headline}</h3>
+                  <p className="mt-1.5 leading-relaxed text-ink2">{result.ai_summary.narrative}</p>
                 </div>
 
                 {result.ai_summary.fallback_banner && (
-                  <div className="rounded border border-violet-200 bg-violet-50 px-2.5 py-2 text-[11px] text-ink">
-                    <strong className="text-gap">Fallback: </strong>
+                  <div className="border-l-2 border-gap pl-3 text-[11.5px] text-ink2">
+                    <span className="font-mono text-[10px] font-semibold text-gap">Fallback · </span>
                     {result.ai_summary.fallback_banner}
                   </div>
                 )}
 
-                <div className="rounded border border-hairline bg-canvas p-2.5 text-[11px]">
-                  <div className="font-semibold text-ink">Safe next check ({result.ai_summary.safe_next_check.safety_classification})</div>
-                  <p className="mt-0.5 text-slate-700">{result.ai_summary.safe_next_check.title}</p>
-                  <p className="mt-1 text-crimson">
-                    <strong>Do not do:</strong> {result.ai_summary.safe_next_check.do_not_do}
+                <div className="border-l-2 border-ok pl-3 text-[11.5px]">
+                  <div className="font-semibold text-graphite">
+                    Safe next check <span className="font-mono text-[10px] font-normal text-ok">({result.ai_summary.safe_next_check.safety_classification})</span>
+                  </div>
+                  <p className="mt-0.5 text-ink2">{result.ai_summary.safe_next_check.title}</p>
+                  <p className="mt-1 text-crit">
+                    <strong>Do not:</strong> {result.ai_summary.safe_next_check.do_not_do}
                   </p>
                 </div>
 
-                <div>
-                  <div className="mb-1 text-[11px] font-semibold text-ink">
-                    Verified evidence ({result.ai_summary.execution.citations_verified}/
-                    {result.ai_summary.execution.citations_total})
-                  </div>
-                  <ul className="space-y-1">
-                    {result.ai_summary.evidence.map((ev) => (
-                      <li
-                        key={ev.id}
-                        className="flex items-center justify-between gap-2 rounded border border-hairline px-2 py-1 font-mono text-[10px]"
-                      >
-                        <span className="truncate text-ink">
-                          [{ev.id}] {ev.equipment_id} · {ev.label}
-                        </span>
-                        <span className={ev.value === null ? "font-semibold text-gap" : "text-steel"}>
-                          {ev.value === null ? "MISSING" : formatValue(ev.value, ev.unit)}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
+                <div className="divide-y divide-lineSoft border-t border-b border-lineSoft">
+                  {result.ai_summary.evidence.map((ev) => (
+                    <div
+                      key={ev.id}
+                      className="flex items-center justify-between gap-2 py-1.5 font-mono text-[10.5px]"
+                    >
+                      <span className="truncate text-graphite">
+                        <span className="mr-1.5 text-muted">{ev.id}</span>
+                        {ev.equipment_id} · {ev.label}
+                      </span>
+                      <span className={ev.value === null ? "font-semibold text-gap" : "text-muted"}>
+                        {ev.value === null ? "MISSING" : formatValue(ev.value, ev.unit)}
+                      </span>
+                    </div>
+                  ))}
                 </div>
 
-                <div className="font-mono text-[10px] text-steel">
-                  Ordered {result.ordering_audit.ordered_count} events ({result.ordering_audit.out_of_order_count} resequenced,{" "}
-                  {result.ordering_audit.duplicate_count} dup dropped) ·{" "}
-                  {result.ai_summary.execution.total_duration_ms.toFixed(1)} ms
+                <div className="font-mono text-[10px] text-muted tabular">
+                  {result.ordering_audit.ordered_count} ordered · {result.ordering_audit.out_of_order_count} resequenced · {result.ordering_audit.duplicate_count} dup dropped · {result.ai_summary.execution.total_duration_ms.toFixed(1)} ms
                 </div>
               </div>
             )}

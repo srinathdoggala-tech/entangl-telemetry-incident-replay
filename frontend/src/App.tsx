@@ -28,11 +28,12 @@ function readInitialUrlParams() {
   const aiRaw = params.get("ai");
   const ai: AiMode =
     aiRaw === "simulate_timeout" || aiRaw === "live_llm" ? aiRaw : "deterministic";
-  const drop = params
-    .get("drop")
-    ?.split(",")
-    .map((s) => s.trim())
-    .filter(Boolean) ?? [];
+  const drop =
+    params
+      .get("drop")
+      ?.split(",")
+      .map((s) => s.trim())
+      .filter(Boolean) ?? [];
   return { scenario, t, ai, drop };
 }
 
@@ -79,7 +80,6 @@ export default function App() {
     disabled: loadingScenario || !scenario,
   });
 
-  // Load scenario catalog once on startup.
   useEffect(() => {
     let active = true;
     api
@@ -106,7 +106,6 @@ export default function App() {
     };
   }, []);
 
-  // Load scenario detail whenever activeId or injected fault exclusions change.
   const prevScenarioIdRef = useRef<string>("");
   useEffect(() => {
     if (!activeId) return;
@@ -150,7 +149,6 @@ export default function App() {
     };
   }, [activeId, excludeSignals, setPlaying]);
 
-  // Point-in-time analysis (cancels stale requests during rapid scrubbing).
   useEffect(() => {
     if (!scenario || scenario.timestamps.length === 0) return;
     const cursorTs =
@@ -189,7 +187,6 @@ export default function App() {
     };
   }, [scenario, cursorIndex, excludeSignals, aiMode]);
 
-  // Keep shareable deep-link URL in sync without cluttering history.
   useEffect(() => {
     if (!scenario || scenario.timestamps.length === 0) return;
     const cursorTs = scenario.timestamps[Math.min(cursorIndex, scenario.timestamps.length - 1)];
@@ -230,8 +227,7 @@ export default function App() {
   const handleJumpToEvidence = (item: EvidenceItem) => {
     if (!scenario) return;
     setPlaying(false);
-    const idx = findNearestTimestampIndex(scenario.timestamps, item.ts);
-    setCursorIndex(idx);
+    setCursorIndex(findNearestTimestampIndex(scenario.timestamps, item.ts));
     setHighlightedEventId(item.event_id);
     setSelectedEquipmentId(item.equipment_id);
   };
@@ -239,8 +235,7 @@ export default function App() {
   const handleJumpToTimelineEntry = (entry: TimelineEntry) => {
     if (!scenario) return;
     setPlaying(false);
-    const idx = findNearestTimestampIndex(scenario.timestamps, entry.ts);
-    setCursorIndex(idx);
+    setCursorIndex(findNearestTimestampIndex(scenario.timestamps, entry.ts));
     setHighlightedEventId(entry.event_id);
   };
 
@@ -267,7 +262,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-canvas text-ink">
+    <div className="min-h-screen bg-paper text-graphite">
       <TopBar
         scenarios={scenarios}
         activeId={activeId}
@@ -279,122 +274,110 @@ export default function App() {
         exportDisabled={!analysis}
       />
 
-      <main className="mx-auto max-w-[1440px] space-y-4 px-4 py-4 lg:px-6">
-        {error && (
-          <div
-            role="alert"
-            className="flex items-center justify-between gap-3 rounded border border-red-200 bg-red-50 px-4 py-2.5 text-xs text-crimson"
-          >
+      {error && (
+        <div
+          role="alert"
+          className="border-b border-crit/30 bg-surface px-4 py-2.5 text-[12px] text-crit lg:px-6"
+        >
+          <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-3">
             <span>{error}</span>
-            <button
-              type="button"
-              onClick={() => setError(null)}
-              className="font-semibold underline"
-            >
+            <button type="button" onClick={() => setError(null)} className="font-medium underline">
               Dismiss
             </button>
           </div>
-        )}
+        </div>
+      )}
 
-        {loadingScenario || !scenario ? (
-          <div className="panel px-6 py-16 text-center text-sm text-steel">
-            Loading synthetic telemetry scenario from local JSON...
-          </div>
-        ) : (
-          <>
-            {/* Concise operational question context */}
-            <div className="flex flex-wrap items-baseline justify-between gap-2 px-0.5 text-xs text-steel">
-              <p className="max-w-4xl">
-                <strong className="font-semibold text-ink">Operational question: </strong>
-                {scenario.operational_question}
-              </p>
-              <span className="font-mono text-[10px] text-steel">
-                SHA-256: {scenario.fingerprint_sha256}
-              </span>
-            </div>
+      {loadingScenario || !scenario ? (
+        <div className="mx-auto max-w-[1600px] px-6 py-24 text-center font-mono text-[12px] text-muted">
+          Loading synthetic telemetry replay...
+        </div>
+      ) : (
+        <main>
+          {/* Full-bleed replay transport header */}
+          <ReplayControls
+            scenario={scenario}
+            analysis={analysis}
+            cursorIndex={cursorIndex}
+            onChangeCursor={handleChangeCursor}
+            playing={playing}
+            onTogglePlay={togglePlay}
+            speed={speed}
+            onChangeSpeed={setSpeed}
+            aiMode={aiMode}
+            onChangeAiMode={setAiMode}
+            excludeSignals={excludeSignals}
+            onToggleExcludeSignal={handleToggleExcludeSignal}
+            loadingAnalysis={loadingAnalysis}
+          />
 
-            <ReplayControls
-              scenario={scenario}
+          {/* Full-bleed architectural KPI ledger + causal chain */}
+          {analysis && (
+            <OperationalStrip
               analysis={analysis}
-              cursorIndex={cursorIndex}
-              onChangeCursor={handleChangeCursor}
-              playing={playing}
-              onTogglePlay={togglePlay}
-              speed={speed}
-              onChangeSpeed={setSpeed}
-              aiMode={aiMode}
-              onChangeAiMode={setAiMode}
-              excludeSignals={excludeSignals}
-              onToggleExcludeSignal={handleToggleExcludeSignal}
-              loadingAnalysis={loadingAnalysis}
+              highlightedEventId={highlightedEventId}
+              onJumpToCausalStep={(step) => {
+                setPlaying(false);
+                setCursorIndex(findNearestTimestampIndex(scenario.timestamps, step.ts));
+                setHighlightedEventId(step.event_id);
+                setSelectedEquipmentId(step.equipment_id);
+              }}
             />
+          )}
 
-            {analysis && (
-              <OperationalStrip
-                analysis={analysis}
-                highlightedEventId={highlightedEventId}
-                onJumpToCausalStep={(step) => {
-                  setPlaying(false);
-                  setCursorIndex(findNearestTimestampIndex(scenario.timestamps, step.ts));
-                  setHighlightedEventId(step.event_id);
-                  setSelectedEquipmentId(step.equipment_id);
-                }}
+          {/* Full-bleed unified split workbench — ONE clean hairline divider */}
+          <div className="mx-auto grid max-w-[1600px] border-l border-r border-line bg-surface lg:grid-cols-12">
+            <div className="min-w-0 lg:col-span-7 xl:col-span-8 lg:border-r lg:border-line">
+              <HallSchematic
+                dataHall={scenario.data_hall}
+                equipment={analysis?.equipment_states ?? []}
+                selectedEquipmentId={selectedEquipmentId}
+                onSelectEquipment={setSelectedEquipmentId}
               />
-            )}
-
-            {/* Primary split cockpit */}
-            <div className="grid gap-4 lg:grid-cols-12">
-              <div className="space-y-4 lg:col-span-7 xl:col-span-8">
-                <HallSchematic
-                  dataHall={scenario.data_hall}
-                  equipment={analysis?.equipment_states ?? []}
-                  selectedEquipmentId={selectedEquipmentId}
-                  onSelectEquipment={setSelectedEquipmentId}
-                />
-                <TelemetryCharts
-                  scenario={scenario}
-                  cursorIndex={cursorIndex}
-                  onSelectIndex={handleChangeCursor}
-                  highlightedEventId={highlightedEventId}
-                  evidence={analysis?.ai_summary.evidence ?? []}
-                />
-              </div>
-
-              <div className="lg:col-span-5 xl:col-span-4">
-                {analysis ? (
-                  <AiSummaryPanel
-                    summary={analysis.ai_summary}
-                    onJumpToEvidence={handleJumpToEvidence}
-                    highlightedEventId={highlightedEventId}
-                  />
-                ) : (
-                  <div className="panel px-4 py-12 text-center text-xs text-steel">
-                    Analyzing telemetry snapshot...
-                  </div>
-                )}
-              </div>
+              <TelemetryCharts
+                scenario={scenario}
+                cursorIndex={cursorIndex}
+                onSelectIndex={handleChangeCursor}
+                highlightedEventId={highlightedEventId}
+                evidence={analysis?.ai_summary.evidence ?? []}
+              />
             </div>
 
-            {/* Bottom evidence workbench */}
-            {analysis && (
-              <WorkbenchTabs
-                analysis={analysis}
-                selectedEquipmentId={selectedEquipmentId}
-                onClearEquipmentFilter={() => setSelectedEquipmentId(null)}
-                highlightedEventId={highlightedEventId}
-                onJumpToTimelineEntry={handleJumpToTimelineEntry}
-              />
-            )}
+            <div className="min-w-0 border-t border-line lg:col-span-5 lg:border-t-0 xl:col-span-4">
+              {analysis ? (
+                <AiSummaryPanel
+                  summary={analysis.ai_summary}
+                  onJumpToEvidence={handleJumpToEvidence}
+                  highlightedEventId={highlightedEventId}
+                />
+              ) : (
+                <div className="px-6 py-16 text-center font-mono text-[12px] text-muted">
+                  Analyzing snapshot...
+                </div>
+              )}
+            </div>
+          </div>
 
-            <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3 pb-4 text-[11px] text-steel">
-              <span>{scenario.data_disclaimer}</span>
-              <span className="font-mono">
-                FastAPI + React · Local JSON replay · Zero external DB required
-              </span>
-            </footer>
-          </>
-        )}
-      </main>
+          {/* Full-bleed evidence & ordering ledger */}
+          {analysis && (
+            <WorkbenchTabs
+              analysis={analysis}
+              selectedEquipmentId={selectedEquipmentId}
+              onClearEquipmentFilter={() => setSelectedEquipmentId(null)}
+              highlightedEventId={highlightedEventId}
+              onJumpToTimelineEntry={handleJumpToTimelineEntry}
+            />
+          )}
+
+          {/* Quiet engineering footer */}
+          <footer className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2 px-4 py-4 text-[11px] text-muted lg:px-6">
+            <span>{scenario.data_disclaimer}</span>
+            <span className="font-mono tabular">
+              sha256:{scenario.fingerprint_sha256} · FastAPI + React · local JSON replay
+            </span>
+          </footer>
+        </main>
+      )}
 
       {exportOpen && (
         <ExportModal
